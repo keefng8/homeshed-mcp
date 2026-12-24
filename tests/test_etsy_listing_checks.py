@@ -262,3 +262,37 @@ def test_ledger_shows_what_etsy_charged_in_pounds_with_a_sum_per_type(monkeypatc
     assert er.ledger(since=100, until=200, limit=30)["by_type"] == {"listing": -0.32, "sale": 19.99}
     with pytest.raises(er.h.CommerceError):
         er.ledger(limit=31)
+
+
+def test_listing_get_reads_an_inactive_listing_through_the_shop_connection(monkeypatch):
+    """The public read 404s for an inactive, draft or expired listing; the shop's own OAuth read sees it (2026-11-15)."""
+    calls = []
+
+    def fake(path, params=None, oauth=True):
+        calls.append(oauth)
+        if not oauth:
+            raise er.h.CommerceError("Etsy answered HTTP 404 (not found): Could not find a Listing with listing_id = 7")
+        return {"listing_id": 7, "state": "inactive", "title": "Robin Tee"}
+
+    monkeypatch.setattr(er.et, "get", fake)
+    got = er.listing_get("7")
+    assert calls == [False, True] and got["state"] == "inactive" and got["listing_id"] == 7
+
+
+def test_listing_get_still_fails_for_a_gone_listing_or_another_error(monkeypatch):
+    def gone(path, params=None, oauth=True):
+        raise er.h.CommerceError("Etsy answered HTTP 404 (not found)")
+
+    monkeypatch.setattr(er.et, "get", gone)
+    with pytest.raises(er.h.CommerceError):
+        er.listing_get("8")
+    calls = []
+
+    def throttled(path, params=None, oauth=True):
+        calls.append(oauth)
+        raise er.h.CommerceError("Etsy answered HTTP 429 (too many requests)")
+
+    monkeypatch.setattr(er.et, "get", throttled)
+    with pytest.raises(er.h.CommerceError):
+        er.listing_get("9")
+    assert calls == [False]  # only a 404 tries the shop connection

@@ -92,10 +92,10 @@ def test_bad_input_is_refused_before_any_edit(fake, kwargs, match):
 
 def test_skus_change_on_a_draft_and_a_sku_printify_drops_is_reported(fake, monkeypatch):
     state, puts, _ = fake
-    out = up.product_update("abc123", variants=[{"id": 1, "sku": "KRC-FRENCHIE-S"}, {"id": 2, "price_pence": 2299}])
+    out = up.product_update("abc123", variants=[{"id": 1, "sku": "SHOP-002-S"}, {"id": 2, "price_pence": 2299}])
     assert out["changed"] == ["prices", "skus"] and out["old"]["skus"] == {"1": None} and "note" not in out
     [(_, body)] = puts
-    assert body["variants"][0] == {"id": 1, "price": 2199, "is_enabled": True, "sku": "KRC-FRENCHIE-S"}
+    assert body["variants"][0] == {"id": 1, "price": 2199, "is_enabled": True, "sku": "SHOP-002-S"}
     assert "sku" not in body["variants"][1]  # only the asked-for SKU is sent
     monkeypatch.setattr(pf, "put", lambda path, body: {"variants": [{"id": 1, "sku": "OLD-1"}]})
     assert "didn't keep the new SKU" in up.product_update("abc123", variants=[{"id": 1, "sku": "NEW-1"}])["note"]

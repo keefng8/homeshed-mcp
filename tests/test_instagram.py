@@ -53,7 +53,7 @@ def meta(monkeypatch, tmp_path):
         if p == "/refresh_access_token":
             return httpx.Response(200, json={"access_token": NEW})
         if p == "/v21.0/me":
-            return httpx.Response(200, json={"user_id": "1784", "username": "kindretroco",
+            return httpx.Response(200, json={"user_id": "1784", "username": "exampleshop",
                                              "account_type": state["account_type"]})
         if p == "/v21.0/1784/media":
             state["n"] += 1
@@ -76,7 +76,7 @@ def test_connect_swaps_for_a_60_day_token_uses_the_professional_id_and_shows_non
     assert url.startswith("https://www.instagram.com/oauth/authorize?")
     assert q["scope"] == ["instagram_business_basic,instagram_business_content_publish"]
     out = ig.finish("the-code#_", q["state"][0])
-    assert out == {"connected": True, "username": "kindretroco"}
+    assert out == {"connected": True, "username": "exampleshop"}
     assert saved == {"INSTAGRAM_ACCESS_TOKEN": LONG, "INSTAGRAM_USER_ID": "1784"}  # /me's user_id, not the auth one
     assert parse_qs(urlsplit(str(calls[1].url)).query)["grant_type"] == ["ig_exchange_token"]
     assert LONG not in json.dumps(out) and SECRET not in json.dumps(out)

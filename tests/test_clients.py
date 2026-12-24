@@ -287,7 +287,7 @@ def test_the_studio_service_token_reaches_its_one_route_only(server, monkeypatch
 
 
 def _ctx(auth, host=None):
-    return SimpleNamespace(request=SimpleNamespace(headers={"authorization": auth},
+    return SimpleNamespace(protocol_version="2025-06-18", request=SimpleNamespace(headers={"authorization": auth},
                                                    client=SimpleNamespace(host=host) if host else None))
 
 

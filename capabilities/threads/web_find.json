@@ -1,0 +1,47 @@
+{
+  "id": "threads.web_find",
+  "name": "Threads Web Find",
+  "description": "Find public Threads posts by keyword through the web search engine (read-only, no Meta permission needed).",
+  "version": "1.0.0",
+  "category": "threads",
+  "risk": "read",
+  "requires": [
+    "web.search (SearXNG) set up"
+  ],
+  "transport": "mcp",
+  "aliases": [
+    "find threads posts on the web",
+    "threads posts about a keyword"
+  ],
+  "inputs": {
+    "query": {
+      "type": "string",
+      "required": true
+    },
+    "time_range": {
+      "type": "string",
+      "required": false,
+      "default": "week"
+    },
+    "english_only": {
+      "type": "boolean",
+      "required": false,
+      "default": true
+    }
+  },
+  "execution": {
+    "type": "python",
+    "handler": "tools.threads.search.web_find"
+  },
+  "latency": {
+    "expected_ms": 3000
+  },
+  "cache": {
+    "enabled": false,
+    "freshness": "real_time"
+  },
+  "related": [
+    "threads.search",
+    "web.search"
+  ]
+}

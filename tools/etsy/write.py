@@ -260,7 +260,7 @@ def listing_update(listing_id: str, taxonomy_id: int = 0, materials: list[str] |
         reapply: set again everything this tool last set on the listing (after a re-publish undid it); the other
             arguments are then ignored. Photos aren't re-applied (a Printify update never re-sends photos).
         images: 1-5 photos to add, [{"image": ref, "alt_text"?: up to 500 characters, "rank"?: 1-10}], where ref is
-            "folder/name.png" (saved in the image store under its own name, e.g. "listing/krc-staffy-artwork-2400.png"),
+            "folder/name.png" (saved in the image store under its own name, e.g. "listing/shop-staffy-artwork-2400.png"),
             an image name, or a Printify mockup address. JPEG, PNG or GIF up to 10 MB; the listing holds at most 10.
             Each photo is fingerprinted now, and checked again before it's uploaded on approval.
         owner_approval: {"id", "by", "at"}: the owner's own approval inside a trusted app (as printify.product.publish);

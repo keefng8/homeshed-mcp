@@ -1588,7 +1588,7 @@ def test_connect_instagram_routes_and_callback(monkeypatch):
             return main.JSONResponse({"error": "press Connect again"}, status_code=400)
         return main.JSONResponse({"url": "https://www.instagram.com/oauth/authorize?x=1"}
                                  if method == "POST" and path == "/instagram/connect"
-                                 else {"connected": True, "username": "kindretroco"})
+                                 else {"connected": True, "username": "exampleshop"})
     monkeypatch.setattr(main, "_mcp_admin", fake_admin)
     monkeypatch.setattr(main, "DASHBOARD_PASSWORD", OWNER_PW)
     c = TestClient(main.app, headers=OWNER)
@@ -1596,7 +1596,7 @@ def test_connect_instagram_routes_and_callback(monkeypatch):
     assert c.post("/api/instagram/connect", json={"redirect_uri": "https://p.example/api/instagram/callback"}
                   ).json()["url"].startswith("https://www.instagram.com/")
     r = c.get("/api/instagram/callback", params={"code": "abc#_", "state": "s1"}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/#settings?instagram=ok&account=kindretroco"
+    assert r.status_code == 303 and r.headers["location"] == "/#settings?instagram=ok&account=exampleshop"
     r = c.get("/api/instagram/callback", params={"code": "abc", "state": "bad"}, follow_redirects=False)
     assert "instagram=failed" in r.headers["location"]
     assert ("POST", "/instagram/finish", {"url": "https://x.example/cb?code=1&state=2"}) not in calls
@@ -1615,14 +1615,14 @@ def test_connect_pinterest_routes_and_callback(monkeypatch):
         if path == "/pinterest/finish" and body.get("state") == "bad":
             return main.JSONResponse({"error": "press Connect again"}, status_code=400)
         return main.JSONResponse({"url": "https://www.pinterest.com/oauth/?x=1"} if method == "POST" and path == "/pinterest/connect"
-                                 else {"connected": True, "username": "kindretroco", "sandbox": True})
+                                 else {"connected": True, "username": "exampleshop", "sandbox": True})
     monkeypatch.setattr(main, "_mcp_admin", fake_admin)
     monkeypatch.setattr(main, "DASHBOARD_PASSWORD", OWNER_PW)
     c = TestClient(main.app, headers=OWNER)
     assert c.get("/api/pinterest").json()["sandbox"] is True
     assert c.post("/api/pinterest/connect", json={"redirect_uri": "https://p.example/api/pinterest/callback"}).json()["url"].startswith("https://www.pinterest.com/")
     r = c.get("/api/pinterest/callback", params={"code": "abc", "state": "s1"}, follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/#settings?pinterest=ok&account=kindretroco"
+    assert r.status_code == 303 and r.headers["location"] == "/#settings?pinterest=ok&account=exampleshop"
     assert ("POST", "/pinterest/finish", {"code": "abc", "state": "s1"}) in calls
     r = c.get("/api/pinterest/callback", params={"code": "abc", "state": "bad"}, follow_redirects=False)
     assert "pinterest=failed" in r.headers["location"]
@@ -3058,6 +3058,25 @@ def test_pro_takes_only_a_pasted_key_and_is_the_owners_only(owner, viewer, monke
     assert len(sent) == 3  # the viewer's requests never reached the tool server
 
 
+def test_whats_new_goes_to_the_tool_server_and_is_the_owners_only(owner, viewer, monkeypatch):
+    """0.7.9: the banner's note and Dismiss go only to the tool server (mcp-server/whats_new.py), owner only."""
+    client, main = owner
+    friend, _, _ = viewer
+    monkeypatch.setattr(main, "MCP_BASE_URL", "http://mcp")
+    sent = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append((request.method, request.url.host, request.url.path))
+        return httpx.Response(200, json={"seen": "0.7.9"} if request.method == "POST" else {"note": None})
+    _patch_mcp_client(monkeypatch, main, httpx.MockTransport(handler))
+    assert client.get("/api/pro/whats-new").json() == {"note": None}
+    assert client.post("/api/pro/whats-new/seen").json() == {"seen": "0.7.9"}
+    assert sent == [("GET", "mcp", "/pro/whats-new"), ("POST", "mcp", "/pro/whats-new")]
+    assert friend.get("/api/pro/whats-new").status_code == 403
+    assert friend.post("/api/pro/whats-new/seen").status_code == 403
+    assert len(sent) == 2
+
+
 def test_the_pages_load_nothing_from_other_sites():
     """No call-home (the prepper's release gate; UK GDPR): opening the panel or its sign-in page must not fetch anything
     from another site. Orbitron came from Google Fonts on every view until 2026-10-01, which sent each viewer's address
@@ -3413,3 +3432,14 @@ def test_savings_and_tokens_ask_their_sources_at_once(monkeypatch):
     state["most"] = 0
     t = c.get("/api/tokens").json()
     assert state["most"] == 2 and t["rtk"] == {"path": "/stats/rtk"} and t["estimate"] == {"path": "/usage"}
+
+
+def test_a_backslash_or_dot_segment_is_refused_however_it_is_encoded():
+    """The check sees the raw path as sent, not only the one the framework hands over: a newer Starlette passes a path
+    with the encoded backslash gone while the static files still split on it (the public copy's verify caught it)."""
+    import main
+    for raw in (b"/fonts/..%5cindex.html", b"/fonts/..%5Cindex.html", b"/icons/..%255cpages-security.js",
+                b"/fonts/%2e%2e/index.html", b"/fonts/%2E/x.woff2", b"/icons/%252e%252e/index.html"):
+        assert main._bad_path("/fonts/index.html", raw), raw          # what a newer framework may hand over
+    assert not main._bad_path("/fonts/space-grotesk-latin-wght.woff2", b"/fonts/space-grotesk-latin-wght.woff2")
+    assert not main._bad_path("/api/x", b"/api/a%2Cb")                  # an ordinary encoded character is fine

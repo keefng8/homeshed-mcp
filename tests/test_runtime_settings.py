@@ -65,7 +65,7 @@ except ImportError:
     pass
 PUBLIC = {"local_ai_allow_cloud": True, "ntfy_default_topic": "Alerts", "local_ai_base_url": "", "ntfy_base_url": "",
           "stray_command_stop": True, "bugs_search_public": False, "bug_capture": True, "library_url": "", "agents_messaging": True,
-          "claude_compact_window": "default"}
+          "whats_new_why_pro": True, "claude_compact_window": "default"}
 
 
 @pytest.fixture(autouse=True)

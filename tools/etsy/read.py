@@ -155,7 +155,16 @@ def listing_get(listing_id: str, full: bool = False) -> dict:
             properties (attributes) with Etsy's exact names, property ids and value ids.
     """
     lid = h.check_id(listing_id, "listing_id")
-    x = et.get(f"/v3/application/listings/{lid}", params={"includes": "Images"}, oauth=False) or {}
+    path, params = f"/v3/application/listings/{lid}", {"includes": "Images"}
+    try:
+        x = et.get(path, params=params, oauth=False) or {}
+    except h.CommerceError as exc:
+        if "HTTP 404" not in str(exc):
+            raise
+        # The public read can't see an inactive, draft or expired listing (2026-11-15: a caller re-checking 4 inactive
+        # listings failed ~100 times an hour). The shop's own connection can; a listing that's really gone still
+        # 404s here.
+        x = et.get(path, params=params, oauth=True) or {}
     desc = x.get("description") if isinstance(x.get("description"), str) else ""
     imgs = [i for i in (x.get("images") or []) if isinstance(i, dict)]
     return et.note({

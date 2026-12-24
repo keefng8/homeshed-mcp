@@ -93,6 +93,19 @@
   .foot { margin: 0; font-size: 11.5px; color: #6f8094; text-align: center; line-height: 1.45; }
   .foot code { color: var(--muted); }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  /* the second step (Settings > Sign-in security): only shown when the owner switched it on */
+  .step2[hidden], #f[hidden] { display: none; }
+  .step2 .lead { margin: 0; font-size: 13.5px; color: var(--text); line-height: 1.45; }
+  input.code { height: 54px; padding: 0 14px; border-radius: 10px; border: 1px solid #ffffff22; background: #00000070; color: var(--text);
+    font: 700 24px ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: .32em; text-align: center; outline: none; }
+  input.code:focus { border-color: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); }
+  button.alt { background: #ffffff10; color: var(--text); box-shadow: none; border: 1px solid #ffffff26; letter-spacing: .1em; }
+  button.alt:hover { background: #ffffff1c; box-shadow: none; }
+  .or { display: flex; align-items: center; gap: 10px; font-size: 11px; color: #6f8094; letter-spacing: .14em; }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: #ffffff1c; }
+  .link { background: none; border: 0; height: auto; box-shadow: none; color: var(--muted); font: 500 12.5px "Segoe UI", system-ui, sans-serif;
+    letter-spacing: 0; text-decoration: underline; cursor: pointer; padding: 0; }
+  .link:hover { color: var(--text); filter: none; box-shadow: none; }
 </style>
 </head>
 <body>
@@ -111,6 +124,19 @@
     <p class="foot">First time here? The password was shown once when the panel first started: in its terminal, or in
       <code>docker logs</code> if it runs in Docker. Repeated wrong passwords lock sign-in for a while.</p>
   </form>
+  <form class="card step2" id="s2" hidden aria-labelledby="s2title" autocomplete="off">
+    <div class="brand"><img class="mark" src="/icons/icon-192.png" alt="">
+      <div><div class="eyebrow">SECOND STEP</div><h1 id="s2title">ONE <span>MORE</span></h1></div></div>
+    <p class="lead" id="s2lead">Password accepted. Now prove it's you.</p>
+    <button id="pkGo" type="button" hidden>USE MY PASSKEY</button>
+    <div class="or" id="s2or" hidden>OR</div>
+    <label class="field" for="code" id="codeLbl">Code from your auth app
+      <input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="000000"></label>
+    <button id="codeGo" type="submit">CONFIRM</button>
+    <p class="msg" id="msg2" role="alert" aria-live="polite"></p>
+    <p class="foot"><button type="button" class="link" id="useRec">Lost your phone? Use a recovery code</button> ·
+      <button type="button" class="link" id="back">Start again</button></p>
+  </form>
 <script>
   const f = document.getElementById('f'), msg = document.getElementById('msg'), go = document.getElementById('go');
   f.addEventListener('submit', async e => {
@@ -120,12 +146,8 @@
       const r = await fetch('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password: document.getElementById('pw').value, remember: document.getElementById('remember').checked }) });
       const d = await r.json().catch(() => ({}));
-      if (r.ok) {
-        go.textContent = 'UNLOCKED';
-        const next = new URLSearchParams(location.search).get('next') || '/';
-        location.replace(next.startsWith('/') && !next.startsWith('//') ? next : '/');  // same-site only
-        return;
-      }
+      if (r.ok && d.next === 'second-step') { showStep2(d); go.disabled = false; go.textContent = 'UNLOCK'; return; }
+      if (r.ok) { go.textContent = 'UNLOCKED'; enter(); return; }
       msg.textContent = d.detail || 'Sign-in failed';
       msg.classList.remove('shake'); void msg.offsetWidth; msg.classList.add('shake');
       document.getElementById('pw').select();
@@ -133,6 +155,94 @@
       msg.textContent = 'Could not reach the Control Panel';
     }
     go.disabled = false; go.textContent = 'UNLOCK';
+  });
+  function enter() {
+    const next = new URLSearchParams(location.search).get('next') || '/';
+    location.replace(next.startsWith('/') && !next.startsWith('//') ? next : '/');  // same-site only
+  }
+
+  // ---- the second step: an app code, a passkey or a recovery code; any one is enough (second_step.py)
+  const s2 = document.getElementById('s2'), msg2 = document.getElementById('msg2'), code = document.getElementById('code');
+  const pkGo = document.getElementById('pkGo'), codeGo = document.getElementById('codeGo');
+  let recovery = false, hasCode = false;
+  function shake(el, text) { el.textContent = text; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+  function showStep2(d) {
+    const m = d.methods || [];
+    hasCode = m.indexOf('code') >= 0;
+    const pk = m.indexOf('passkey') >= 0 && d.passkey_here && window.PublicKeyCredential;
+    pkGo.hidden = !pk;
+    document.getElementById('s2or').hidden = !(pk && hasCode);
+    setRecovery(!hasCode && !pk);
+    document.getElementById('s2lead').textContent = pk && hasCode ? 'Password accepted. Use your passkey, or the code from your auth app.'
+      : pk ? 'Password accepted. Use your passkey to finish.' : hasCode ? 'Password accepted. Enter the code from your auth app.'
+      : 'Password accepted. Enter a recovery code to finish.';
+    f.hidden = true; s2.hidden = false;
+    (pk ? pkGo : code).focus();
+  }
+  function setRecovery(on) {
+    recovery = on;
+    document.getElementById('codeLbl').firstChild.textContent = on ? 'Recovery code' : 'Code from your auth app';
+    code.placeholder = on ? 'xxxxx-xxxxx' : '000000';
+    code.inputMode = on ? 'text' : 'numeric';
+    document.getElementById('useRec').textContent = on ? (hasCode ? 'Use my auth app code instead' : '') : 'Lost your phone? Use a recovery code';
+    code.value = ''; code.focus();
+  }
+  document.getElementById('useRec').onclick = () => setRecovery(!recovery);
+  document.getElementById('back').onclick = () => { s2.hidden = true; f.hidden = false; msg2.textContent = ''; document.getElementById('pw').select(); };
+  async function finish(r) {
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { codeGo.textContent = 'UNLOCKED'; enter(); return true; }
+    shake(msg2, d.error || d.detail || 'That didn’t work');
+    if (r.status === 401 && /too long/.test(d.error || '')) setTimeout(() => document.getElementById('back').click(), 1800);
+    return false;
+  }
+  s2.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!code.value.trim()) { code.focus(); return; }
+    codeGo.disabled = true; codeGo.textContent = 'CHECKING…'; msg2.textContent = '';
+    try {
+      const r = await fetch('/login/step/code', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code.value }) });
+      if (await finish(r)) return;
+      code.select();
+    } catch (err) { msg2.textContent = 'Could not reach the Control Panel'; }
+    codeGo.disabled = false; codeGo.textContent = 'CONFIRM';
+  });
+  code.addEventListener('input', () => {  // six digits from the app: send them as soon as they're all in
+    if (!recovery && /^\d{6}$/.test(code.value.replace(/\s/g, ''))) s2.requestSubmit();
+  });
+  // passkeys: the JSON the server sends, as the browser wants it (and back), with the newer built-ins where they exist
+  const b64u = { dec: s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0)).buffer,
+    enc: b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') };
+  function requestOptions(o) {
+    if (PublicKeyCredential.parseRequestOptionsFromJSON) return PublicKeyCredential.parseRequestOptionsFromJSON(o);
+    return { ...o, challenge: b64u.dec(o.challenge), allowCredentials: (o.allowCredentials || []).map(c => ({ ...c, id: b64u.dec(c.id) })) };
+  }
+  function credJson(c) {
+    if (c.toJSON) try { return c.toJSON(); } catch (e) { /* older browser: by hand */ }
+    const r = c.response;
+    return { id: c.id, rawId: b64u.enc(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(),
+      authenticatorAttachment: c.authenticatorAttachment, response: { clientDataJSON: b64u.enc(r.clientDataJSON),
+        authenticatorData: b64u.enc(r.authenticatorData), signature: b64u.enc(r.signature),
+        userHandle: r.userHandle ? b64u.enc(r.userHandle) : null } };
+  }
+  pkGo.addEventListener('click', async () => {
+    pkGo.disabled = true; pkGo.textContent = 'WAITING FOR YOUR PASSKEY…'; msg2.textContent = '';
+    try {
+      const r = await fetch('/login/step/passkey-options', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { shake(msg2, d.error || 'Passkeys aren’t available here'); }
+      else {
+        const cred = await navigator.credentials.get({ publicKey: requestOptions(d.options) });
+        const r2 = await fetch('/login/step/passkey', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ credential: credJson(cred) }) });
+        if (await finish(r2)) return;
+      }
+    } catch (err) {
+      shake(msg2, err && err.name === 'NotAllowedError' ? 'The passkey was cancelled or timed out. Try again, or use your code.'
+        : 'The passkey didn’t work here. Use your code instead.');
+    }
+    pkGo.disabled = false; pkGo.textContent = 'USE MY PASSKEY';
   });
 </script>
 </body>

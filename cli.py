@@ -507,6 +507,8 @@ def cmd_doctor(args) -> int:
           f"the hook needs refreshing: {pk['why']}" if pk["on"] else f"off ({pk['installed']} installed)"))
     if not pk["current"]:
         print(f"{'':19}{'Fix' if pk['on'] else 'Add'}: {NAME} packs on   (it shows the change and asks first)")
+    pro_line = _pro_line()
+    print(f"{mark['ready' if pro_line.startswith('Pro: connected') else 'optional']} {pro_line}")
     oa = report.get("oauth") or {"state": "ready", "detail": "", "skip": True}
     if not oa.get("skip"):
         print(f"{mark[oa['state']]} {'Sign-in (OAuth)':<16}{oa['detail']}")
@@ -569,6 +571,19 @@ def cmd_panel(args) -> int:
     def answers(url: str) -> bool:
         return _get(url, timeout=2.0)[0]
 
+    if args.second_step_off:
+        # the way back in when a phone and the recovery codes are lost: the same data folder the panel itself uses
+        script = PANEL_DIR / "second_step.py"
+        if not script.is_file():
+            print("This install has no web panel, so there is no second sign-in step to switch off.")
+            return 1
+        panel_data = data / "panel"
+        panel_data.mkdir(parents=True, exist_ok=True)
+        os.environ["PANEL_DATA_DIR"] = str(panel_data)
+        if str(PANEL_DIR) not in sys.path:
+            sys.path.insert(0, str(PANEL_DIR))
+        import importlib
+        return importlib.import_module("second_step")._cli(["second_step.py", "off"])
     if args.stop or args.not_at_sign_in:
         import panel_start
         if args.not_at_sign_in:
@@ -639,16 +654,15 @@ def _remote(args) -> tuple[str | None, str]:
 
 def _say_pro(st: dict) -> None:
     if not st.get("connected"):
-        print(st.get("reason") or f"Not connected to HomeShed Pro. Make a key on the Pro website (your account page, "
-                                  f"Access keys), then run  {NAME} pro connect")
+        print(st.get("reason") or "Not connected to HomeShed Pro. " + _hint())
         return
     name = f' with the key "{st["client_name"]}"' if st.get("client_name") else ""
     print(f"Connected{name}. " + ("Pro is active." if st.get("pro") else st.get("reason") or "Pro isn't active."))
 
 
 def cmd_pro(args) -> int:
-    """HomeShed Pro: paste a key made on the Pro website. It's typed without showing, checked with the site, and kept
-    in the vault; no password is ever asked for (anyone can fork HomeShed, so a copy asking for one could be phishing)."""
+    """HomeShed Pro: paste a key made on the Pro website. A dot shows per character (read_masked); it's checked with
+    the site, and kept in the vault; no password is ever asked for (anyone can fork HomeShed, so a copy asking for one could be phishing)."""
     _prepare()
     server, token = _remote(args)
     import httpx
@@ -666,9 +680,17 @@ def cmd_pro(args) -> int:
     import mavis_pro
     try:
         if args.action == "connect":
-            import getpass
-            key = sys.stdin.readline().strip() if args.key_stdin else getpass.getpass(
-                "Paste your Pro key (it won't show as you paste): ").strip()
+            try:
+                key = sys.stdin.readline().strip() if args.key_stdin else read_masked(
+                    "Paste your Pro key (a dot shows for each character): ")
+            except KeyboardInterrupt:
+                print("\nCancelled: nothing was changed.")
+                return 1
+            if not key:
+                print("No key was entered, so nothing was changed. " + _hint())
+                return 1
+            ending = f" ending ...{key[-4:]}" if len(key) > 8 else ""
+            print(f"Got it: a {len(key)}-character key{ending}. Checking it with mavis-ai.co.uk...", flush=True)
             if server:
                 st = remote("POST", "/pro/connect", {"key": key})
             else:
@@ -737,7 +759,7 @@ def cmd_packs(args) -> int:
                                  f"{', '.join(rp.EVENTS)})."}[res["reason"]])
             return 0 if res["reason"] in ("off", "already off") else 1
         if action == "install" and not server and not _pro_connected():
-            print(f"HomeShed Pro isn't connected on this machine yet. Connect first:  {NAME} pro connect")
+            print("HomeShed Pro isn't connected on this machine yet. " + _hint())
             return 1
         confirm = lambda notes: _confirm_notes(notes, args.yes)  # noqa: E731
         out = rp.install(args.name, server, token, confirm_notes=confirm) if action == "install" else \
@@ -777,6 +799,92 @@ def _pro_connected() -> bool:
         return False
 
 
+def _hint() -> str:
+    import mavis_pro
+    return mavis_pro.CONNECT_HINT
+
+
+def _pro_line() -> str:
+    """doctor's Pro line, looked up locally like _pro_connected (nothing is asked of the website): active while a
+    membership the Pro site signed is within its grace (pro.py)."""
+    if not _pro_connected():
+        return "Pro: not connected. " + _hint()
+    try:
+        import mavis_pro
+        import pro
+        age = time.time() - pro._last_confirmed(mavis_pro.vault.secret(mavis_pro.TOKEN) or "")
+        active = 0 <= age < pro.GRACE_S
+    except Exception:  # noqa: BLE001 - no signed statement kept: connected is all that's known
+        active = False
+    return "Pro: connected, active" if active else "Pro: connected"
+
+
+def read_masked(prompt: str, getch=None, out=None) -> str:
+    """A key typed or pasted with a dot shown for each character (the owner pasted into a hidden prompt, saw nothing
+    and thought it was broken). Backspace removes a dot; Ctrl+C raises KeyboardInterrupt; Enter ends it. getch returns
+    one character a call (msvcrt.getwch on Windows, a raw-mode read elsewhere; a fake one in the tests). Without a
+    terminal it reads one line, showing nothing. The key itself is never written out."""
+    out = out or sys.stdout
+    if getch is None:
+        if not (sys.stdin and sys.stdin.isatty()):
+            out.write(prompt)
+            out.flush()
+            return (sys.stdin.readline() if sys.stdin else "").strip()
+        if sys.platform == "win32":
+            import msvcrt
+            return read_masked(prompt, msvcrt.getwch, out)
+        import termios
+        import tty
+        fd = sys.stdin.fileno()
+        old = termios.tcgetattr(fd)
+        try:
+            tty.setraw(fd)
+            return read_masked(prompt, lambda: sys.stdin.read(1), out)
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old)
+    try:
+        "\u2022".encode(getattr(out, "encoding", None) or "utf-8")
+        dot = "\u2022"
+    except (UnicodeEncodeError, LookupError):
+        dot = "*"  # a console that can't show the dot
+    out.write(prompt)
+    out.flush()
+    chars: list[str] = []
+    while True:
+        ch = getch()
+        if ch in ("\r", "\n", "", "\x04"):
+            break
+        if ch == "\x03":
+            out.write("\r\n")
+            raise KeyboardInterrupt
+        if ch in ("\x08", "\x7f"):
+            if chars:
+                chars.pop()
+                out.write("\b \b")
+        elif ch in ("\x00", "\xe0"):  # Windows: an arrow or function key; its second code follows
+            getch()
+        elif ch.isprintable():
+            chars.append(ch)
+            out.write(dot)
+        out.flush()
+    out.write("\r\n")
+    out.flush()
+    return "".join(chars).strip()
+
+
+def _whats_new() -> None:
+    """The first command after an update prints what changed, once (whats_new.py). Never breaks the command."""
+    try:
+        _prepare()
+        import whats_new
+        n = whats_new.note()
+        if n:
+            print(whats_new.text(n))
+            whats_new.mark_seen(n["version"])
+    except Exception:  # noqa: BLE001 - a note, nothing more
+        pass
+
+
 def _packs_list(rp, server, token) -> int:
     packs = rp.installed()
     print(f"Installed rule packs ({len(packs)}):" if packs else "No rule packs installed yet.")
@@ -790,7 +898,7 @@ def _packs_list(rp, server, token) -> int:
           f"The hook needs refreshing ({state['why']}):  {NAME} packs on")
     offer = rp.offered(server, token)
     if not offer.get("configured"):
-        print(f"HomeShed Pro's curated packs: connect first with  {NAME} pro connect" + (
+        print("HomeShed Pro's curated packs need Pro. " + _hint() + (
             f" ({offer['error']})" if offer.get("error") else ""))
     elif offer.get("error"):
         print(offer["error"])
@@ -879,6 +987,8 @@ def main(argv: list[str] | None = None) -> int:
     how.add_argument("--start", action="store_true",
                      help="all in one: init if needed, HomeShed and the panel in the background, then the browser")
     how.add_argument("--stop", action="store_true", help="stop what --start started")
+    pn.add_argument("--second-step-off", action="store_true",
+                    help="switch the panel's second sign-in step off (locked out: then sign in with your password)")
     pn.add_argument("--no-browser", action="store_true", help="with --start: don't open the browser")
     pn.add_argument("--at-sign-in", action="store_true", help="with --start: start again when you sign in (Windows)")
     pn.add_argument("--not-at-sign-in", action="store_true", help="stop starting at sign-in")
@@ -907,6 +1017,8 @@ def main(argv: list[str] | None = None) -> int:
         p.error("--at-sign-in and --no-browser go with panel --start")
     if getattr(args, "env_file", "") is None:
         args.env_file = str(default_env_file())
+    if args.command != "serve" and not getattr(args, "json", False) and sys.stdout.isatty():
+        _whats_new()  # over stdio, stdout carries the protocol; --json and pipes get only what they asked for
     return {"serve": cmd_serve, "init": cmd_init, "setup": cmd_setup, "doctor": cmd_doctor,
             "panel": cmd_panel, "pro": cmd_pro, "packs": cmd_packs}[args.command](args)
 

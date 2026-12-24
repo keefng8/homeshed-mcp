@@ -4,7 +4,7 @@
 `printify.product.delete_draft`
 
 ## Purpose
-The owner, 2026-11-01: "Allow for director to delete too". A test draft ("TEST ... do not publish") had no tool to
+Since 2026-11-01 a bot the owner names may also delete drafts. A test draft ("TEST ... do not publish") had no tool to
 remove it. A bot the owner names deletes one **unpublished** Printify draft: a test, a duplicate, a failed try.
 
 ## Parameters

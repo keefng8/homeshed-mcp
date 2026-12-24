@@ -170,6 +170,41 @@ def _sendable(areas: list) -> list[dict]:
     return out
 
 
+def check_replacements(rows) -> list[dict]:
+    """replace_print_files, checked: [{"position", "print_file"}], one row per position (added 2026-11-10: swap a
+    live product's design without a new listing)."""
+    from tools.printify.write import check_print_file
+    if not isinstance(rows, list) or not 1 <= len(rows) <= up.MAX_PRINT_AREAS:
+        raise h.CommerceError(f"replace_print_files must be a list of 1-{up.MAX_PRINT_AREAS} {{position, print_file}}")
+    out, seen = [], set()
+    for i, r in enumerate(rows, 1):
+        pos = r.get("position") if isinstance(r, dict) else None
+        if not isinstance(pos, str) or not pos.strip():
+            raise h.CommerceError(f"replacement {i}: position is a print position name, like front or back")
+        pos = pos.strip().lower()
+        if pos in seen:
+            raise h.CommerceError(f"replacement {i}: {pos} is listed twice")
+        seen.add(pos)
+        out.append({"position": pos, "print_file": check_print_file(r.get("print_file"))})
+    return out
+
+
+def replaced_areas(areas: list, rows: list[dict], image_ids: dict[str, str]) -> list[dict]:
+    """print_areas with the one image on each listed position swapped for the new upload; its place, size and angle
+    stay. image_ids: {print_file: Printify image id}. A position with no image or several can't be swapped this way."""
+    import copy
+    areas = copy.deepcopy(areas or [])
+    for r in rows:
+        found = _images_at(areas, r["position"])
+        if not any(found) or not all(len(i) == 1 for i in found):
+            raise h.CommerceError(f"the {r['position']} print area has "
+                                  + ("no image" if not any(found) else "several images")
+                                  + ": only a position with one image can have its file replaced")
+        for imgs in found:
+            imgs[0]["id"] = image_ids[r["print_file"]]
+    return _sendable(areas)
+
+
 def _moved_said(p: dict, moves: list[dict]) -> str:
     def now(pos, key):
         found = [i for i in _images_at(p.get("print_areas") or [], pos) if i]
@@ -203,7 +238,8 @@ def _said(old: dict, title: str, tags: list[str] | None, prices: dict[int, int],
 @tool(name="product.update_live", category="printify", doc="printify/update_live.md")
 def product_update_live(product_id: str, title: str = "", description: str = "", tags: list[str] | None = None,
                         variants: list[dict] | None = None, owner_approval: dict | None = None,
-                        move_print_areas: list[dict] | None = None) -> dict:
+                        move_print_areas: list[dict] | None = None, replace_print_files: list[dict] | None = None,
+                        dry_run: bool = False) -> dict:
     """Ask to update a PUBLISHED Printify product's title, description, tags or variant prices on the owner's Etsy
     shop. It is NOT changed by this call: it's checked, then waits for the owner's approval in the Control Panel; only
     then is it edited and re-published (just the changed parts). SKUs can't change on a live product (Printify matches
@@ -222,6 +258,12 @@ def product_update_live(product_id: str, title: str = "", description: str = "",
         move_print_areas: [{"position": "back", "x"?, "y"?, "scale"?, "angle"?}]: move or resize the design already on
             a print position (x, y 0-1 are its centre, 0.5 the middle; scale 0.05-2.0; angle -180 to 180). The same
             file stays, only on a position with one image. The Etsy photos are left as they are.
+        replace_print_files: [{"position": "front", "print_file": a PNG name from image.print_file}]: swap the design on
+            a position (one image there) for a new file; its place, size and angle stay. Always waits for the owner's
+            own tap, and the re-publish also sends Printify's new mockups as the Etsy photos (the old ones would show
+            the old design). The listing's on/off state is guarded as for every update.
+        dry_run: check everything and say what would be queued, without uploading or queueing. Works on a draft too
+            (no Etsy check then), to try a change before it's used on a live product.
 
     Returns:
         {"pending": true, "id", "update", "changed", "old", "expires_in_h", "how"}: the approval request, not a change
@@ -230,16 +272,28 @@ def product_update_live(product_id: str, title: str = "", description: str = "",
     import printify_pending
     pid = h.check_hex_id(product_id, "product_id")
     moves = check_moves(move_print_areas) if move_print_areas is not None else None
-    if moves and owner_approval is not None:
-        raise h.CommerceError("a print area move always waits for the owner's own tap: send it without owner_approval")
-    if moves and not (title or description or tags is not None or variants):
-        title, description, tags, prices = "", "", None, {}  # only the print areas move
+    swaps = check_replacements(replace_print_files) if replace_print_files is not None else None
+    if (moves or swaps) and owner_approval is not None:
+        raise h.CommerceError("a print area move or file replacement always waits for the owner's own tap: send it "
+                              "without owner_approval")
+    if moves and swaps and {m["position"] for m in moves} & {s["position"] for s in swaps}:
+        raise h.CommerceError("move or replace a position, not both in one request")
+    if (moves or swaps) and not (title or description or tags is not None or variants):
+        title, description, tags, prices = "", "", None, {}  # only the print areas change
     else:
         title, description, tags, prices, _ = up.check_input(title, description, tags, variants, skus_allowed=False)
     h.require(pf.SETTING, "Printify")
     h.require(pf.LIVE_UPDATE_SETTING, LABEL)
-    p = _live(pid)
-    _hold_unless_active(p)
+    if dry_run:
+        p = pf.get(f"/v1/shops/{pf.shop_id()}/products/{pid}.json") or {}
+        if not isinstance(p, dict) or not p.get("id"):
+            raise h.CommerceError("Printify has no such product in this shop")
+        published = bool((p.get("external") or {}).get("id"))
+        if published:
+            _hold_unless_active(p)
+    else:
+        p = _live(pid)
+        _hold_unless_active(p)
     enabled = up.enabled_of(variants)
     body, old = up.changes(p, title, description, tags, prices, {}, enabled)
     said = _said(old, title, tags, prices, enabled)
@@ -248,11 +302,30 @@ def product_update_live(product_id: str, title: str = "", description: str = "",
         if _layout(new) != _layout(p.get("print_areas")):
             body["print_areas"], old["print_areas"] = new, p.get("print_areas") or []
             said = "; ".join(filter(None, [said, _moved_said(p, moves)]))
+    if swaps:
+        base = body.get("print_areas") or p.get("print_areas") or []
+        names = list(dict.fromkeys(s["print_file"] for s in swaps))
+        placeholder = {n: f"<new upload {n}>" for n in names}
+        replaced_areas(base, swaps, placeholder)  # the shape check, before anything is uploaded
+        if dry_run:
+            ids = placeholder
+        else:
+            from tools.printify.write import upload_print_file
+            ids = {n: upload_print_file(n) for n in names}  # to Printify's media library only: nothing public yet
+        body["print_areas"] = replaced_areas(base, swaps, ids)
+        old.setdefault("print_areas", p.get("print_areas") or [])
+        said = "; ".join(filter(None, [said, "new print file on " + ", ".join(
+            f"{s['position']} ({s['print_file']})" for s in swaps) + "; Etsy photos become the new mockups"]))
     if not body:
-        return {"product_id": pid, "pending": False, "changed": [], "note": "already as asked: nothing queued"}
+        return {"product_id": pid, "pending": False, "changed": [], "note": "already as asked: nothing queued",
+                **({"dry_run": True} if dry_run else {})}
+    if dry_run:
+        return {"product_id": pid, "dry_run": True, "pending": False, "published": published,
+                "changed": up.fields_of(body, old), "would_ask": h.trim(said, 300),
+                "note": "nothing uploaded or queued" + ("" if published else "; a draft: no Etsy check")}
     fields = up.fields_of(body, old)
     name = h.trim(p.get("title"), 60) or "untitled"
-    etsy_set = any(f in body for f in RESETS_ETSY_DETAILS) and _etsy_details(p) is not None
+    etsy_set = (bool(swaps) or any(f in body for f in RESETS_ETSY_DETAILS)) and _etsy_details(p) is not None
     summary = h.trim(f'Update live "{name}" on your Etsy shop: {said}'
                      + ("; its Etsy details are queued again after" if etsy_set else ""), 300)
     checks = {"fields": fields, "listing": (p.get("external") or {}).get("handle") or (p.get("external") or {}).get("id"),
@@ -261,7 +334,8 @@ def product_update_live(product_id: str, title: str = "", description: str = "",
     payload = {"title": title, "description": description, "tags": tags,
                "prices": {str(v): c for v, c in prices.items()},
                "enabled": {str(v): on for v, on in enabled.items()}, "old": old,
-               **({"moves": moves} if "print_areas" in body else {})}
+               **({"moves": moves} if moves and "print_areas" in body else {}),
+               **({"swaps": swaps, "image_ids": ids} if swaps else {})}
     try:
         out = printify_pending.add(pid, summary, checks, action="update", payload=payload, owner_approval=owner_approval)
     except printify_pending.PendingError as exc:
@@ -297,12 +371,17 @@ def execute_update(product_id: str, payload: dict) -> dict:
                          enabled)
     if payload.get("moves"):
         body["print_areas"] = moved_areas(p, payload["moves"])
+    if payload.get("swaps"):
+        body["print_areas"] = replaced_areas(body.get("print_areas") or p.get("print_areas") or [], payload["swaps"],
+                                             payload.get("image_ids") or {})
     if not body:
         return {"product_id": pid, "changed": [], "note": "already as asked: nothing sent"}
     _hold_unless_active(p)  # again on approval: it may have been turned off since it was asked
     shop = pf.shop_id()
     pf.put(f"/v1/shops/{shop}/products/{pid}.json", body, setting=pf.LIVE_UPDATE_SETTING, label=LABEL)
     flags = {f: f in body for f in PUBLISH_FLAGS}  # images, key features and the delivery template stay as they are
+    if payload.get("swaps"):
+        flags["images"] = True  # a new design: the Etsy photos become Printify's new mockups (the approval card says so)
     before = _etsy_state(p)  # read again right before the publish: the backstop below compares with it
     if before != "active":  # turned off in the seconds since: the edit is saved in Printify, but not re-published
         raise h.CommerceError(f"{OFF_ON_ETSY} (it was turned off just now; the edit is saved in Printify but not "

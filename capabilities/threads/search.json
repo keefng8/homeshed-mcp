@@ -1,0 +1,68 @@
+{
+  "id": "threads.search",
+  "name": "Threads Keyword Search",
+  "version": "1.0.0",
+  "description": "Find recent public Threads posts by keyword or topic tag (read-only), for the owner to reply to themselves.",
+  "category": "threads",
+  "risk": "read",
+  "requires": [
+    "Threads connected with the keyword-search permission (Meta App Review for public posts)"
+  ],
+  "transport": "mcp",
+  "aliases": [
+    "search threads",
+    "find threads posts about",
+    "threads keyword search"
+  ],
+  "inputs": {
+    "query": {
+      "type": "string",
+      "required": true
+    },
+    "recent": {
+      "type": "boolean",
+      "required": false,
+      "default": true
+    },
+    "limit": {
+      "type": "integer",
+      "required": false,
+      "default": 25
+    },
+    "since_hours": {
+      "type": "integer",
+      "required": false,
+      "default": 72
+    },
+    "tag": {
+      "type": "boolean",
+      "required": false,
+      "default": false
+    },
+    "english_only": {
+      "type": "boolean",
+      "required": false,
+      "default": true
+    },
+    "include_replies": {
+      "type": "boolean",
+      "required": false,
+      "default": false
+    }
+  },
+  "execution": {
+    "type": "python",
+    "handler": "tools.threads.search.search"
+  },
+  "latency": {
+    "expected_ms": 1500
+  },
+  "cache": {
+    "enabled": false,
+    "freshness": "real_time"
+  },
+  "related": [
+    "threads.replies",
+    "threads.status"
+  ]
+}

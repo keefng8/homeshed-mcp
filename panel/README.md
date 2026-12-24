@@ -121,6 +121,25 @@ first three for you).
 - View-only logins (Settings > Account and sharing) can look at the Overview, Savings, the To-do example and the Guide,
   and change nothing.
 
+## The second sign-in step (optional)
+
+It's off until you switch it on. Once it's on, a stolen password alone can't open your panel. In **Settings > Sign-in security**:
+
+1. Add a way to prove it's you: an authenticator app (a 6-digit code) or a passkey.
+2. Make your recovery codes and keep them somewhere safe. Each one gets you in once if you lose your phone.
+3. Switch the second step on. Your password then asks for one of your methods. Browsers already signed in stay signed
+   in until their sign-in runs out (up to 30 days).
+
+**Scripts.** With the second step on, a script that sends only your password is refused. You can allow it in the same
+switch-on dialog or later in Settings, but then anyone with the password alone can get in the way the second step is
+meant to stop. A script can never change these settings.
+
+**Locked out** (phone and recovery codes both lost)? Switch the second step off on the machine that runs the panel,
+then sign in with your password alone:
+
+- Docker: `docker compose exec panel python second_step.py off`
+- Without Docker: `uvx --from "homeshed-mcp[panel]" homeshed-mcp panel --second-step-off`
+
 ## How the page is put together
 
 Plain files in `static/`, no build step. `index.html` holds the markup and a small first script (the theme, before

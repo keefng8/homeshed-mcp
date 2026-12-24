@@ -8,6 +8,7 @@
 - GET /pro/packs: the rule packs on offer. GET /pro/packs/{slug}: one pack's content.
 - POST /pro/bugs/sync: fetch the known-bugs feed into bugs.find (tools/bugs/pro_sync.py).
 - GET /pro/helper-plan: the helper PC build plan from the signed Pro package, while Pro is active.
+- GET /pro/whats-new: this version's what's-new note, or null; POST: record it seen (whats_new.py).
 """
 from __future__ import annotations
 
@@ -77,6 +78,18 @@ async def tools_route(request: Request) -> JSONResponse:
         return JSONResponse({"error": str(exc)}, status_code=400)
 
 
+async def whats_new_route(request: Request) -> JSONResponse:
+    """GET: this version's what's-new note ({"note": {...}} or {"note": null}); POST: record it as seen (Dismiss).
+    Built from this install's own files; nothing is sent anywhere (whats_new.py)."""
+    import whats_new
+    if request.method == "GET":
+        return JSONResponse({"note": await asyncio.to_thread(whats_new.note)}, headers={"Cache-Control": "no-store"})
+    try:
+        return JSONResponse({"seen": await asyncio.to_thread(whats_new.mark_seen)})
+    except OSError:
+        return JSONResponse({"error": "Couldn't record it in the data folder."}, status_code=500)
+
+
 HELPER_PLAN = "helper-plan.md"  # inside the Pro package: the plan a member's own AI builds a helper PC to
 
 
@@ -109,6 +122,7 @@ ROUTES = [
     ("/pro/packs/{slug}", ["GET"], pack_route),
     ("/pro/bugs/sync", ["POST"], bugs_sync_route),
     ("/pro/tools", ["GET", "POST"], tools_route),
+    ("/pro/whats-new", ["GET", "POST"], whats_new_route),
 ]
 
 

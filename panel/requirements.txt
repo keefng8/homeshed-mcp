@@ -3,3 +3,5 @@ uvicorn>=0.32
 httpx>=0.27
 asyncssh>=2.24,<3
 websockets>=13
+webauthn>=2.2,<3
+segno>=1.6,<2

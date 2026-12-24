@@ -19,13 +19,15 @@ the owner approves each time (to-do #59). Until then this tool makes unpublished
 | `title` | 1-140 characters. |
 | `description` | Up to 5,000 characters. |
 | `blueprint_id`, `print_provider_id` | From `printify.blueprints.list` / `printify.print_providers.list`. |
-| `variants` | `[{"id", "price_pence"}]`, 1-100; price in the shop currency's minor unit (100-100000). |
+| `variants` | `[{"id", "price_pence", "sku"?}]`, 1-100; price in the shop currency's minor unit (100-100000). `sku` (2026-11-10, e.g. SHOP-001-S): 1-32 letters, digits, dots, dashes, slashes or underscores, each different; without one Printify picks a random SKU. |
 | `print_file` | The PNG name `image.print_file` returned. |
 | `position` | `front` (default) or `back`. |
 | `tags` | Up to 13. |
 
 ## Returns
-`{"product_id", "image_id", "title", "variants", "published": false, "created_today", "daily_max"}`.
+`{"product_id", "image_id", "title", "variants", "published": false, "created_today", "daily_max"}`. With SKUs asked
+for, also `"skus_set"` (how many Printify kept), and a `"note"` naming any variant whose SKU it didn't keep (set it
+with `printify.product.update`).
 
 ## Errors
 A switch off, the daily limit, bad arguments, the print file missing, or Printify refusing (its reason passed on,

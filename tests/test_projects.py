@@ -164,7 +164,7 @@ def server(monkeypatch):
 
 def _ctx(auth, project=""):
     headers = {"authorization": auth, **({projects.HEADER: project} if project else {})}
-    return SimpleNamespace(request=SimpleNamespace(headers=headers, client=SimpleNamespace(host="127.0.0.1")))
+    return SimpleNamespace(protocol_version="2025-06-18", request=SimpleNamespace(headers=headers, client=SimpleNamespace(host="127.0.0.1")))
 
 
 def test_only_the_owners_calls_carry_the_project_header(server, monkeypatch):

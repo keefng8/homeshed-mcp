@@ -21,12 +21,12 @@ def test_carousel_sends_local_names_and_paid_bytes(monkeypatch, tmp_path):
     assert out["folder"] == "promo" and seen["body"]["watermark"] == "" and seen["body"]["watermark_style"] == "corner"
     ic.carousel(["20261007-1.png"], watermark="ASInspiredDesigns")
     assert seen["body"]["watermark"] == "ASInspiredDesigns"
-    ic.carousel(["20261007-1.png"], watermark="KindRetroCo", watermark_style="tiled")
+    ic.carousel(["20261007-1.png"], watermark="ExampleShop", watermark_style="tiled")
     assert seen["body"]["watermark_style"] == "tiled"
-    ic.carousel(["20261007-1.png"], shape="1:1", watermark="Kind Retro Co.", watermark_style="tiled")
+    ic.carousel(["20261007-1.png"], shape="1:1", watermark="Example Shop Co.", watermark_style="tiled")
     assert seen["body"]["size"] == "2000x2000"  # an Etsy listing hero
     assert "frame" not in seen["body"]
-    ic.carousel(["20261007-1.png"], frame="hud", title=" Retro Doodle Tee ", watermark="Kind Retro Co.",
+    ic.carousel(["20261007-1.png"], frame="hud", title=" Retro Doodle Tee ", watermark="Example Shop Co.",
                 watermark_style="tiled")
     assert (seen["body"]["frame"], seen["body"]["title"], seen["body"]["cta"]) == ("hud", "Retro Doodle Tee", "")
 

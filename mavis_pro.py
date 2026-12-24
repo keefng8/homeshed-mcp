@@ -1,7 +1,8 @@
 """HomeShed Pro: this install's connection to the Pro membership (HomeShed Pro is part of the Mavis Pro membership).
 
-The owner makes an access key on the Pro website (the account page, Access keys: a `mav_` key, shown once) and pastes
-it into HomeShed: the Pro card on the panel, or `homeshed-mcp packs` on the command line. No password is ever typed
+The owner makes an access key on the Pro website (mavis-ai.co.uk > Control Room > Access keys: a `mav_` key, shown
+once) and pastes it into HomeShed: Settings > Pro membership in the Control Panel, or `homeshed-mcp pro connect` on the
+command line (CONNECT_HINT says it the same way everywhere). No password is ever typed
 into HomeShed: anyone can fork it, so a copy asking for a password could be phishing. The key is checked with the site
 first and kept only if the site knows it, in the vault as MAVIS_PRO_TOKEN. Revoking it on the website ends this
 install's access; disconnecting here forgets it.
@@ -30,6 +31,10 @@ from paths import data_path
 # The Pro website's backend, where memberships and keys live.
 DEFAULT_URL = "https://api.mavis-ai.co.uk"
 TOKEN = "MAVIS_PRO_TOKEN"
+# How to connect, said the same way everywhere (the CLI, errors, doctor, the what's-new note; the Control Panel mirrors
+# it in static/panel.js PRO_CONNECT_HINT). The Control Panel has no sign-in to the Pro site: it takes a pasted key.
+CONNECT_HINT = ("Connect HomeShed Pro: make a key at mavis-ai.co.uk > Control Room > Access keys, then paste it in your "
+                "Control Panel (Settings > Pro membership), or run `homeshed-mcp pro connect` in your own terminal.")
 # Client id and account name: nothing secret. Under usage/, a volume: at /data's top it lived in the container and every
 # redeploy forgot it (found 2026-09-29; the token itself is in the vault, which was always a volume).
 STATE_FILE = os.environ.get("MAVIS_PRO_STATE") or data_path("usage/mavis_pro.json")
@@ -104,15 +109,13 @@ def connect_key(key: str) -> dict:
     """Checks a pasted Pro key with the site and keeps it only if the site knows it. Never echoes the key."""
     key = (key or "").strip()
     if not KEY_RE.match(key):
-        raise MavisProError("That isn't a Pro key. Make one on the Pro website (your account page, Access keys): "
-                            "it starts with mav_.")
+        raise MavisProError("That isn't a Pro key: it starts with mav_. " + CONNECT_HINT)
     try:
         r = httpx.get(f"{api_url()}/pro-api/whoami", headers={"Authorization": f"Bearer {key}"}, timeout=15)
     except httpx.HTTPError:
         raise MavisProError("Couldn't reach the Pro website to check the key. Try again in a minute.") from None
     if r.status_code == 401:
-        raise MavisProError("The Pro website doesn't know that key: it was mistyped, or revoked. Make a new one on "
-                            "your account page.")
+        raise MavisProError("The Pro website doesn't know that key: it was mistyped, or revoked. " + CONNECT_HINT)
     if r.status_code not in (200, 403):
         raise MavisProError(f"The Pro website couldn't check the key just now (HTTP {r.status_code}). Try again shortly.")
     try:
@@ -195,7 +198,7 @@ PRO_MAX_BYTES = 512_000
 def _pro_get(path: str) -> httpx.Response:
     token = vault.secret(TOKEN)
     if not token:
-        raise MavisProError("HomeShed Pro isn't connected here: paste your Pro key on the Pro page.")
+        raise MavisProError("HomeShed Pro isn't connected here. " + CONNECT_HINT)
     try:
         with httpx.stream("GET", f"{api_url()}/pro-api{path}", headers={"Authorization": f"Bearer {token}"},
                           timeout=15) as streamed:
@@ -265,4 +268,4 @@ def disconnect() -> dict:
     with _lock:
         _cache.clear()
     return {"connected": False, "note": (f'The key "{name}" still exists on your account: revoke it on the Pro website '
-                                         "(your account page, Access keys) if you won't use it again.") if name else None}
+                                         "(mavis-ai.co.uk > Control Room > Access keys) if you won't use it again.") if name else None}

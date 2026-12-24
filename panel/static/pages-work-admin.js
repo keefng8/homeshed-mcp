@@ -640,6 +640,7 @@
   let _ru = null;
   WA.rulesDeck = d => {
     _ru = d;
+    WA.rulesTests(d);
     const q = d.requests || {}, n = q.total || 0, days = d.window_days || 7;
     WA.live('ru', true, 'Live', Date.now());
     $('ruTotal').textContent = n.toLocaleString();
@@ -654,6 +655,27 @@
         tone: 'measured', arc: { frac: v / 100, title: `${v}% of ${of} requests` },
         aria: `${label}: ${v}% of ${of} requests in the last ${days} days` });
     });
+  };
+  // Test runs (test-guard.py, 2026-11-15): per project, how many failed and how many failed straight after a failure,
+  // with the before-the-guard baseline as the last row.
+  WA.rulesTests = d => {
+    const t = (d || {}).test_runs, body = $('ruTests');
+    if (!body) return;
+    if (!t) { body.innerHTML = '<tr><td colspan="6" class="ui-dim">Not reported by this service yet.</td></tr>'; return; }
+    const pct = (n, p) => `${Number(n || 0).toLocaleString()}${p == null ? '' : ` <span class="ui-dim">${p}%</span>`}`;
+    const row = (name, c, extra) => `<tr${extra || ''}><td class="ui-name-cell">${escapeHtml(name)}</td>
+      <td data-label="Runs" class="num">${Number(c.runs || 0).toLocaleString()}</td>
+      <td data-label="Failed" class="num">${pct(c.failed, c.fail_pct)}</td>
+      <td data-label="Failed again" class="num">${pct(c.repeat, c.repeat_pct)}</td>
+      <td data-label="Minutes in failed runs" class="num ui-opt">${Number(c.fail_mins || 0).toLocaleString()}</td>
+      <td data-label="Heads-up first" class="num ui-opt">${c.warned == null ? '<span class="ui-dim">—</span>' : Number(c.warned).toLocaleString()}</td></tr>`;
+    const rows = (t.projects || []).map(p => row(p.project, p));
+    if ((t.projects || []).length > 1) rows.push(row('All projects', t.total || {}, ' data-tone="info"'));
+    if (!rows.length) rows.push(`<tr><td colspan="6" class="ui-dim">No test runs in the last ${t.window_days || 7} days yet.</td></tr>`);
+    const b = t.baseline;
+    if (b && b.total) rows.push(row(`Before the guard (${b.from} to ${b.to})`, { ...b.total, warned: null }, ' class="ui-dim"'));
+    body.innerHTML = rows.join('');
+    $('ruTestsMeta').textContent = `last ${t.window_days || 7} days`;
   };
   WA.rulesFeeds = d => {
     d = d || _ru;

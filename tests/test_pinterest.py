@@ -45,7 +45,7 @@ def fake(monkeypatch, tmp_path):
             return {"id": "222"}
         if path == "/v5/pins":
             return {"id": "987654"}
-        return {"username": "kindretroco"}
+        return {"username": "exampleshop"}
     monkeypatch.setattr(pc, "call", call)
     return state, calls, switches
 

@@ -244,11 +244,15 @@ def panel_update(changes: dict) -> dict:
     return panel_values()
 
 
+import second_step  # noqa: E402 - the optional second sign-in step: off unless the owner switches it on
+
 SESSION_COOKIE = "cp_session"
 SESSION_DAYS, REMEMBER_DAYS = 7, 30
 MAX_FAILURES, LOCKOUT_S = 5, 300
 GLOBAL_MAX_FAILURES = 50  # wrong passwords from every address together in LOCKOUT_S: a spread-out guesser stops too
-_PUBLIC_PATHS = {"/login", "/login.html", "/logout", "/favicon.ico", "/healthz", "/manifest.webmanifest"}
+_PUBLIC_PATHS = {"/login", "/login.html", "/logout", "/favicon.ico", "/healthz", "/manifest.webmanifest",
+                 # the second sign-in step (second_step.py): each needs the short-lived ticket a right password gives
+                 "/login/step/code", "/login/step/passkey-options", "/login/step/passkey"}
 # The self-hosted heading font, the app icons and the background art (static/media/bg): the sign-in page uses them too,
 # a browser fetches the manifest (and the icons it names) without cookies, and nothing private is in any of them.
 _PUBLIC_PREFIXES = ("/fonts/", "/icons/", "/media/bg/")
@@ -592,7 +596,7 @@ PAGE_FILES = tuple(sorted(p.name for p in (Path(__file__).parent / "static").glo
                           if p.suffix in (".js", ".css") and p.name not in OVERVIEW_LOWER_FILES))
 # The panel's core (the split of index.html, 2026-10-28): the shared helpers, switchTab and the page-file loader, the
 # start-up, and the shared styles. Served like the files above, and every page needs them, a view-only login's too.
-CORE_FILES = ("panel.js", "panel-start.js", "panel.css")
+CORE_FILES = ("panel.js", "panel-start.js", "panel.css", "look.js", "look.css")  # look: Settings > Appearance > Look
 
 
 _RTK_TOTALS = _plain("available", "error", "total_commands", "total_input", "total_output", "total_saved",
@@ -740,13 +744,22 @@ def _client_ip(request: Request) -> str:
     return peer
 
 
+def _bad_path(path: str, raw_path: bytes) -> bool:
+    """A "\\" or a "." / ".." segment in the path, or in the raw path as sent. A newer Starlette hands the middleware a
+    path that no longer shows an encoded "\\" (%5c), while the static files still split on it, so /fonts/..%5cindex.html
+    was served without signing in. The raw path is decoded twice, so %255c can't hide one either."""
+    from urllib.parse import unquote
+    raw = unquote(unquote(raw_path.decode("latin-1")))
+    return any("\\" in p or any(part in (".", "..") for part in p.split("/")) for p in (path, raw))
+
+
 @app.middleware("http")
 async def session_auth(request: Request, call_next):
     # No "." or ".." segments and no "\" (browsers resolve them before sending): the prefix allow-lists here and for
     # view-only logins would pass "/fonts/../index.html" while the static files serve /index.html (found in review,
     # 2026-09-30; under Windows they split on "\" too). Refusing them first means every check sees what the router sees.
     path = request.url.path
-    if "\\" in path or any(part in (".", "..") for part in path.split("/")):
+    if _bad_path(path, request.scope.get("raw_path") or b""):
         return JSONResponse({"detail": "Not found"}, status_code=404)
     if path in _PUBLIC_PATHS or path.startswith(_PUBLIC_PREFIXES):
         return await call_next(request)
@@ -759,6 +772,13 @@ async def session_auth(request: Request, call_next):
         if (blocked := _login_blocked(ip, now)) is not None:
             return blocked
         if _basic_ok(request):
+            if not second_step.basic_allowed():  # the owner turned off "scripts with the password alone"
+                return JSONResponse({"detail": "The Control Panel's second sign-in step is on and scripts with the "
+                                               "password alone are switched off (Settings > Sign-in security)."},
+                                    status_code=401)
+            if path.startswith("/api/security"):  # a password in a header never changes the sign-in security
+                return JSONResponse({"detail": "Sign-in security can only be changed from the panel's own page."},
+                                    status_code=403)
             role = "owner"
         else:
             _login_failed(ip, now, "password (Basic auth)")
@@ -835,9 +855,19 @@ async def login(request: Request):
         left = _login_failed(ip, now, "password")
         return JSONResponse({"detail": "Wrong password" + (f" · {left} tries left" if left > 0 else " · locked for 5 minutes")},
                             status_code=401)
+    https = request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
+    if role == "owner" and second_step.required():
+        # the wrong-code count stays: it is cleared only when the whole sign-in is done (second_step._finish_sign_in),
+        # or typing the password again would give 5 more tries each time (review 2026-12-24)
+        # the password was right; the session waits for the second step (second_step.py): a 5-minute, single-use
+        # ticket only the /login paths see
+        resp = JSONResponse({"ok": True, "next": "second-step", "methods": second_step.methods(second_step.load()),
+                             "passkey_here": bool(second_step.site(request.headers.get("origin") or ""))})
+        resp.set_cookie(second_step.TICKET_COOKIE, second_step.make_ticket(_session_key(), bool(body.get("remember"))),
+                        max_age=second_step.TICKET_S, httponly=True, samesite="strict", secure=https, path="/login")
+        return resp
     _failures.pop(ip, None)
     days = REMEMBER_DAYS if body.get("remember") else panel_value("session_days")
-    https = request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https"
     if role == "viewer":
         data = _load_viewers()
         data["viewers"][name]["last_login"] = time.time()
@@ -2607,6 +2637,18 @@ async def pro_disconnect():
     return await _pro("DELETE")
 
 
+# What's new (0.7.9): the banner's note for this version, and Dismiss, which records it seen in the tool server's data
+# folder (mcp-server/whats_new.py). Nothing is sent anywhere else. Owner only, like the routes above.
+@app.get("/api/pro/whats-new")
+async def whats_new():
+    return await _pro("GET", "/whats-new")
+
+
+@app.post("/api/pro/whats-new/seen")
+async def whats_new_seen():
+    return await _pro("POST", "/whats-new")
+
+
 @app.get("/api/vault")
 async def vault_list():
     return await _mcp_admin("GET", "/vault")
@@ -3716,6 +3758,7 @@ import terminal  # noqa: E402 - the Terminal tab (terminal.py): SSH in the brows
 app.include_router(terminal.router)
 import setup_routes  # noqa: E402 - Settings > System > Set up (setup_routes.py): what's set up, and prompts for the rest
 app.include_router(setup_routes.router)
+app.include_router(second_step.router)  # the optional second sign-in step (second_step.py)
 
 @app.middleware("http")
 async def engine_files_recheck(request: Request, call_next):

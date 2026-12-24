@@ -215,7 +215,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 64
 @pytest.fixture
 def photos(fake, monkeypatch):
     state, writes, _, _ = fake
-    store = {"listing/krc-staffy-artwork-2400.png": PNG + b"art", "listing/size-guide.png": PNG + b"size"}
+    store = {"listing/shop-staffy-artwork-2400.png": PNG + b"art", "listing/size-guide.png": PNG + b"size"}
     monkeypatch.setattr(ew, "_image", lambda ref: store[ref] if ref in store
                         else (_ for _ in ()).throw(h.CommerceError(f"there's no image {ref}")))
     monkeypatch.setattr(ew, "_thumb", lambda data: "dGh1bWI=")  # "thumb"
@@ -235,10 +235,10 @@ def photos(fake, monkeypatch):
 
 def test_photos_are_fingerprinted_shown_and_uploaded_on_approval(photos):
     state, writes, _ = photos
-    out = ew.listing_update("4412", images=[{"image": "listing/krc-staffy-artwork-2400.png", "rank": 2,
+    out = ew.listing_update("4412", images=[{"image": "listing/shop-staffy-artwork-2400.png", "rank": 2,
                                              "alt_text": "Staffy artwork close-up"}, {"image": "listing/size-guide.png", "rank": 3}])
     assert out["pending"] is True and writes == []
-    assert out["etsy"].endswith("photos: krc-staffy-artwork-2400.png, size-guide.png")
+    assert out["etsy"].endswith("photos: shop-staffy-artwork-2400.png, size-guide.png")
     [item] = pp.list_pending()
     assert item["payload"]["thumbs"] == ["dGh1bWI=", "dGh1bWI="] and item["checks"]["images"] == 2
     assert item["payload"]["send"]["images"][0]["mime"] == "image/png" and len(item["payload"]["send"]["images"][0]["sha256"]) == 64
@@ -246,14 +246,14 @@ def test_photos_are_fingerprinted_shown_and_uploaded_on_approval(photos):
     assert res["result"]["photos"] == 2
     (m1, p1, f1, files1), (_, _, f2, files2) = writes
     assert (m1, p1) == ("POST", f"/v3/application/shops/{SHOP}/listings/4412/images")
-    assert f1 == {"rank": 2, "alt_text": "Staffy artwork close-up"} and files1["image"][0] == "krc-staffy-artwork-2400.png"
+    assert f1 == {"rank": 2, "alt_text": "Staffy artwork close-up"} and files1["image"][0] == "shop-staffy-artwork-2400.png"
     assert f2 == {"rank": 3} and files2["image"][1] == PNG + b"size"
     assert "4412" not in ew.applied() or "images" not in ew.applied()["4412"]  # photos are never re-applied
 
 
 def test_a_changed_photo_is_refused_and_a_retry_never_uploads_twice(photos):
     state, writes, store = photos
-    ew.listing_update("4412", images=[{"image": "listing/krc-staffy-artwork-2400.png"}, {"image": "listing/size-guide.png"}])
+    ew.listing_update("4412", images=[{"image": "listing/shop-staffy-artwork-2400.png"}, {"image": "listing/size-guide.png"}])
     [item] = pp.list_pending()
     state["fail_on"] = "size-guide.png"
     with pytest.raises(h.CommerceError, match="HTTP 500"):
@@ -261,11 +261,11 @@ def test_a_changed_photo_is_refused_and_a_retry_never_uploads_twice(photos):
     assert len(writes) == 2  # the first went up, the second failed
     state["fail_on"] = None
     res = pp.decide(item["id"], True)["result"]
-    assert [w[3]["image"][0] for w in writes] == ["krc-staffy-artwork-2400.png", "size-guide.png", "size-guide.png"]
+    assert [w[3]["image"][0] for w in writes] == ["shop-staffy-artwork-2400.png", "size-guide.png", "size-guide.png"]
     # every photo's outcome by name (the shop app read "done" for a request that had no photos at all)
     assert (res["photos_asked"], res["photos_landed"], res["photos"]) == (2, 2, 1)
     assert [(r["image"], r["uploaded"]) for r in res["photo_results"]] == [
-        ("listing/krc-staffy-artwork-2400.png", "earlier"), ("listing/size-guide.png", "now")]
+        ("listing/shop-staffy-artwork-2400.png", "earlier"), ("listing/size-guide.png", "now")]
     ew.listing_update("4412", images=[{"image": "listing/size-guide.png"}])
     [again] = pp.list_pending()
     store["listing/size-guide.png"] = PNG + b"edited meanwhile"
@@ -322,9 +322,9 @@ def test_an_automatic_swap_must_pass_every_guard(change, why):
     assert ew._swap_problem(True, [777], [{"image": "x.png"}], [RAW]) == ""  # the clean case passes
 
 
-HERO = {"listing_image_id": 888, "rank": 1, "alt_text": "Our hoodie worn in a winter market, by Kind Retro Co."}
-MOCKUP = {"listing_image_id": 889, "rank": 2, "alt_text": "Staffy hoodie by Kind Retro Co."}
-BARRED = {"image": "promo/x.png", "alt_text": "Our hoodie worn in a winter market, by Kind Retro Co."}
+HERO = {"listing_image_id": 888, "rank": 1, "alt_text": "Our hoodie worn in a winter market, by Example Shop Co."}
+MOCKUP = {"listing_image_id": 889, "rank": 2, "alt_text": "Staffy hoodie by Example Shop Co."}
+BARRED = {"image": "promo/x.png", "alt_text": "Our hoodie worn in a winter market, by Example Shop Co."}
 
 
 @pytest.mark.parametrize("change, why", [
@@ -349,7 +349,7 @@ def test_a_blank_alt_mockup_counts_as_the_photo_that_stays():
     """2026-10-23, the Labrador listing: the Printify mockup had no alt text yet; its new alt came in the same call."""
     blank = {"listing_image_id": 889, "rank": 2, "alt_text": ""}
     assert ew._hero_swap_problem([888], [BARRED], [HERO, blank]) == ""
-    alts = [{"listing_image_id": 889, "alt_text": "Labrador tee by Kind Retro Co."}]
+    alts = [{"listing_image_id": 889, "alt_text": "Labrador tee by Example Shop Co."}]
     assert ew._hero_swap_problem([888], [BARRED], [HERO, blank], alts) == ""
     hero_alt = [{"listing_image_id": 889, "alt_text": "Our tee worn in a park"}]  # renamed into a hero: none stays
     assert "non-AI photo" in ew._hero_swap_problem([888], [BARRED], [HERO, blank], hero_alt)

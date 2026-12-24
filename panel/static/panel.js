@@ -22,6 +22,7 @@ function finishBoot() {
   document.getElementById('shell').classList.remove('pre-boot');
   loadPlanBadge();  // Free / Pro badge beside the name (owner only; returns at once for viewers)
   showWelcome();
+  loadWhatsNew();
   loadWeekValue();
   setInterval(() => { if (!document.hidden) loadWeekValue(); }, 30 * 60 * 1000);
   enterView(TAB_IDS[_activeTab][0]);
@@ -270,7 +271,7 @@ const PAGE_PARTS = {
   savings: ['pages-ops'], tools: ['pages-ops'], run: ['pages-ops'], docker: ['pages-ops'], monitors: ['pages-ops'],
   proxmox: ['pages-ops'], terminal: ['pages-servers'], api: ['pages-api'], guide: ['pages-guide'],
   todo: ['pages-work-admin', 'pages-todo'], rules: ['pages-work-admin', 'pages-rules'],
-  settings: ['pages-work-admin', 'pages-settings', 'pages-setup'], observations: ['pages-work-admin'], projects: ['pages-work-admin'],
+  settings: ['pages-work-admin', 'pages-settings', 'pages-setup', 'pages-security'], observations: ['pages-work-admin'], projects: ['pages-work-admin'],
 };
 const Pages = window.Pages = (() => {
   const files = {}, hooks = {};
@@ -532,6 +533,34 @@ const PRO_ROWS = [['HomeShed and this Control Panel: tools, memory, your own and
 const proStatus = shared('/api/pro', 5000);
 const PRO_URL = m =>`https://mavis-ai.co.uk/homeshed?src=homeshed&m=${encodeURIComponent(m)}`;  // HomeShed's own page, live 2026-09-30
 const PRO_KEYS_URL = 'https://mavis-ai.co.uk/dashboard?tab=accessKeys';  // where a member makes a key (live 2026-10-06)
+// The one connect hint, a copy of mcp-server/mavis_pro.py CONNECT_HINT (keep the two the same).
+const PRO_CONNECT_HINT = 'Connect HomeShed Pro: make a key at mavis-ai.co.uk > Control Room > Access keys, then paste it in your Control Panel (Settings > Pro membership), or run `homeshed-mcp pro connect` in your own terminal.';
+// What's new (0.7.9): after an update, a banner with the headlines, once; Dismiss records the version seen on the tool
+// server (/api/pro/whats-new). Its Why Pro part comes from the tool server (whats_new.py), only while Pro isn't
+// connected and the setting is on. Never for view-only logins; nothing is sent anywhere.
+async function loadWhatsNew() {
+  if (_viewer || document.getElementById('whatsNew')) return;
+  let d;
+  try { d = await apiCall('GET', '/api/pro/whats-new'); } catch (e) { return; }
+  const n = d && d.note;
+  if (!n) return;
+  const box = document.createElement('section');
+  box.id = 'whatsNew';
+  box.setAttribute('role', 'status');
+  box.style.cssText = 'margin:0 0 14px;padding:12px 16px;border-radius:12px;background:var(--accent-soft);color:var(--text)';
+  const li = a => a.map(t => `<li>${escapeHtml(t.replace(/^- /, ''))}</li>`).join('');
+  const why = n.why_pro || [];
+  box.innerHTML = `<div class="set-label">HomeShed was updated to ${escapeHtml(n.version)}. What's new:</div>
+    <ul class="hint">${li(n.headlines || [])}</ul>
+    ${why.map(t => t.startsWith('- ') ? `<ul class="hint">${li([t])}</ul>` : `<div class="hint">${escapeHtml(t)}</div>`).join('')}
+    <button type="button" class="ghost" onclick="dismissWhatsNew(this)">Dismiss</button>`;
+  document.querySelector('.main')?.prepend(box);
+}
+async function dismissWhatsNew(btn) {
+  btn.disabled = true;
+  try { await apiCall('POST', '/api/pro/whats-new/seen'); document.getElementById('whatsNew')?.remove(); }
+  catch (e) { btn.disabled = false; btn.textContent = e.message; }
+}
 // First-run welcome screen (R&D's mockup v3, 2026-10-06; the owner: "what to do to get working, how to connect a Claude
 // session or an agent, Pro, and visually appealing"). Shown until "Got it"; "Show me later" hides it for this visit;
 // the Guide page reopens it. Never for view-only logins. The checklist reads the panel's own status, nothing new.

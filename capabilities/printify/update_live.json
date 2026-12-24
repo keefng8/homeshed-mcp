@@ -46,6 +46,14 @@
     "move_print_areas": {
       "type": "array",
       "required": false
+    },
+    "replace_print_files": {
+      "type": "array",
+      "required": false
+    },
+    "dry_run": {
+      "type": "boolean",
+      "required": false
     }
   },
   "execution": {

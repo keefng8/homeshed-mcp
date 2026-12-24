@@ -2,6 +2,7 @@
 written against the real behaviour; model servers, the manifests and the server are faked."""
 import io
 import json
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -276,11 +277,11 @@ def oauth_store(monkeypatch, tmp_path):
     now = _time.time()
     live = {"expires_at": now + 3600, "client_id": "c", "scopes": [], "grant": "g"}
     store.write_text(json.dumps({
-        "refresh": {"h1": {**live, "app": "claude-ai"}, "h2": {**live, "app": "claude-ai"},
-                    "h3": {**live, "app": "chatgpt"}, "h4": {**live, "app": "gone", "expires_at": now - 5}},
-        "access": {"h5": {**live, "app": "claude-ai"}},
-        "pending": {"p1": {"client_id": "https://claude.ai/oauth/x", "client_name": "Claude", "redirect_uri":
-                           "https://claude.ai/cb", "status": "waiting", "at": now, "match": "123456"}}}),
+        "refresh": {"RT-H1": {**live, "app": "claude-ai"}, "RT-H2": {**live, "app": "claude-ai"},
+                    "RT-H3": {**live, "app": "chatgpt"}, "RT-H4": {**live, "app": "GONE-APP", "expires_at": now - 5}},
+        "access": {"AT-H5": {**live, "app": "claude-ai"}},
+        "pending": {"PEND-1": {"client_id": "https://claude.ai/oauth/x", "client_name": "Claude", "redirect_uri":
+                           "https://claude.ai/cb", "status": "waiting", "at": now, "match": "MATCH-CODE-7"}}}),
         encoding="utf-8")
     return store
 
@@ -305,11 +306,14 @@ def test_doctor_reports_oauth_on_with_metadata_apps_and_pending_names_only(manif
     assert f"on at {PUBLIC}/mcp, answers, sign-in metadata served" in out
     assert f"authorize {PUBLIC}/authorize" in out and f"resource {PUBLIC}/mcp" in out
     assert "2 app(s) signed in this way: chatgpt, claude-ai; 1 sign-in(s) waiting" in out
-    assert "gone" not in out and "h1" not in out and "hso_" not in out and "123456" not in out  # no tokens, no codes
+    # Planted values are uppercase with hyphens, so a random temp folder name in the output can never match them.
+    for planted in ("GONE-APP", "RT-H1", "AT-H5", "PEND-1", "MATCH-CODE-7"):
+        assert planted not in out  # no tokens, no codes
+    assert not re.search(r"hso_[A-Za-z0-9_-]{16,}", out)  # no real token shape either
     assert cli.main(["doctor", "--json"]) == 0
     oauth = json.loads(capsys.readouterr().out)["oauth"]
     assert oauth["apps"] == ["chatgpt", "claude-ai"] and oauth["pending"] == 1 and oauth["state"] == "ready"
-    assert "h1" not in json.dumps(oauth) and "expires_at" not in json.dumps(oauth)
+    assert "RT-H1" not in json.dumps(oauth) and "expires_at" not in json.dumps(oauth)
 
 
 def test_doctor_calls_oauth_broken_when_the_public_address_or_metadata_is_missing(manifests, monkeypatch, capsys):
@@ -401,6 +405,27 @@ def test_panel_runs_on_this_machine_with_the_token_init_wrote(panel, tmp_path, d
     # the settings file reaches the panel (GPU_SERVICE_URL, MEMORY_CORE_*), but not the vault key
     assert os.environ["GPU_SERVICE_URL"] == "http://gpu:9000" and "VAULT_KEY" not in os.environ
     assert (data_dir / "panel").is_dir() and "http://127.0.0.1:9191" in capsys.readouterr().out
+
+
+def test_panel_second_step_off_uses_the_panels_own_data_folder(panel, data_dir, capsys):
+    """The uvx way back in (review 2026-12-24): the flag switches off the file the running panel reads, not a /data one."""
+    import os
+    (cli.PANEL_DIR / "second_step.py").write_text(
+        "import os, pathlib\n"
+        "def _cli(argv):\n"
+        "    pathlib.Path(os.environ['PANEL_DATA_DIR'], 'switched-off').write_text(' '.join(argv))\n"
+        "    return 0\n", encoding="utf-8")
+    sys.modules.pop("second_step", None)
+    assert cli.main(["panel", "--second-step-off"]) == 0
+    assert (data_dir / "panel" / "switched-off").read_text() == "second_step.py off"
+    assert panel == []                                                   # nothing was served
+    assert os.environ["PANEL_DATA_DIR"] == str(data_dir / "panel")
+    sys.modules.pop("second_step", None)
+
+
+def test_panel_second_step_off_says_so_without_a_panel(panel, tmp_path, capsys):
+    assert cli.main(["panel", "--second-step-off"]) == 1                 # the stand-in folder has no second_step.py
+    assert "no web panel" in capsys.readouterr().out
 
 
 def test_panel_says_what_to_do_first(panel, tmp_path, monkeypatch, capsys):

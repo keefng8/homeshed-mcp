@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "homeshed-mcp"
-version = "0.7.8"
+version = "0.7.9"
 description = "Every tool your AI needs, in one install."
 readme = "README.md"
 license = "Apache-2.0"
@@ -33,7 +33,9 @@ test = ["pytest>=8.0", "pytest-asyncio>=0.24"]
 # Time-zone data for tools that follow a vendor's clock. The Docker image installs it: its slim base has no zone files.
 timezones = ["tzdata>=2024.1"]
 # The optional web panel (panel/ in the public repo): uvx --from "homeshed-mcp[panel]" homeshed-mcp panel
-panel = ["fastapi>=0.115", "asyncssh>=2.24,<3", "websockets>=13"]  # the Terminal tab: SSH, and uvicorn's WebSocket
+# asyncssh and websockets: the Terminal tab (SSH, and uvicorn's WebSocket); webauthn and segno: the optional second
+# sign-in step (passkeys, and the QR code for an auth app)
+panel = ["fastapi>=0.115", "asyncssh>=2.24,<3", "websockets>=13", "webauthn>=2.2,<3", "segno>=1.6,<2"]
 
 [project.scripts]
 homeshed-mcp = "homeshed_mcp._app.cli:main"
@@ -46,7 +48,7 @@ Issues = "https://github.com/keefng8/homeshed-mcp/issues"
 # homeshed_mcp/_app, so nothing lands in site-packages under a generic name like "server"; cli.py puts that folder on
 # sys.path before importing them (release v1, 2026-09-29).
 [tool.hatch.build.targets.wheel]
-include = ["/*.py", "/tools", "/capabilities", "/api_catalog.json", "/local_ai_backends.json", "/panel"]
+include = ["/*.py", "/tools", "/capabilities", "/api_catalog.json", "/local_ai_backends.json", "/panel", "/CHANGELOG.md"]
 # The web panel's own tests, checks and container files stay out of the wheel; `homeshed-mcp panel` runs the rest.
 exclude = ["/tests", "/conftest.py", "**/__pycache__", "/panel/test_*.py", "/panel/conftest.py", "/panel/check_*.py",
            "/panel/Dockerfile", "/panel/.dockerignore", "/panel/.env.example"]

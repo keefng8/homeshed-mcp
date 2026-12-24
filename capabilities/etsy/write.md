@@ -62,7 +62,7 @@ deleted; either failing stops the delete. An owner's own approval is never held 
 
 **Photos** (2026-10-08: every listing needs 5+, and Printify's API has only the front mockup):
 - `image` is one of: `"folder/name.png"` for an image saved in a folder of the image store under its own name (e.g.
-  `"listing/krc-staffy-artwork-2400.png"`, served by the image service's `/image/folder-files/`); a generated image's
+  `"listing/shop-staffy-artwork-2400.png"`, served by the image service's `/image/folder-files/`); a generated image's
   name; an image the tool server keeps (`printify-...jpg` from `printify.mockup.fetch`, paid designs); or a Printify
   mockup address (Printify's image hosts only).
 - JPEG, PNG or GIF, up to 10 MB each (this tool's cap). The listing may hold at most 10 photos (Etsy's limit),

@@ -55,5 +55,5 @@ def test_sync_merges_the_feed_from_mavis_pro(monkeypatch):
 def test_sync_without_pro_says_how_to_connect(monkeypatch):
     import runtime_settings
     monkeypatch.setattr(runtime_settings, "address", lambda name: "")
-    with pytest.raises(kb.BugsError, match="HomeShed Pro isn't connected here: paste your Pro key"):
+    with pytest.raises(kb.BugsError, match=r"HomeShed Pro isn't connected here\. Connect HomeShed Pro: make a key at mavis-ai\.co\.uk"):
         pro_sync.sync()

@@ -10,6 +10,8 @@ const SET_ORDER = ['Claude context', 'Rules and monitoring', 'AI models', 'Notif
   'Storage on your PC'];
 const SET_WHERE = { 'main-pc': 'Saved on your PC', 'tool-server': 'Saved on HomeShed', panel: 'Saved on this Control Panel' };
 const SET_INTRO = {
+  'Sign-in security': 'An optional second step after your password, for this Control Panel only: an auth code '
+    + 'app, a phone or PC passkey, or a recovery code. Off until you switch it on. The tool server is unaffected.',
   'Claude context': "Claude's working memory fills up during long sessions. Choose when you, and Claude, get warned.",
   'Rules and monitoring': "Rules keep Claude using your own machines first. Choose how strictly they're enforced.",
   'AI models': 'How the local AI chooses between your own model and cloud models.',
@@ -33,6 +35,7 @@ const SET_INTRO = {
   'Connections': 'The services this Control Panel talks to, and whether each one is answering.',
   'Set up': "What this install has, and what's left: shared memory, your AI apps, another PC, a local model. For a step this page can't do, copy its prompt into your own AI app, which does it for you.",
   'Storage on your PC': "Where your PC keeps the platform's own files.",
+  "What's new": "After an update, a note says once what changed. It's built on this install; nothing is sent anywhere.",
   'Pro membership': "Pro adds every curated rule pack, their updates and the known-bugs feed. Connect with a key made on the Pro website: HomeShed never asks for your Pro password.",
 };
 const setSlug = g => 'set-' + g.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -54,11 +57,20 @@ const SET_SECTIONS = [
   ['Images and video', ['Image generation']],
   ['Keys and passwords', ['Credentials']],
   ['Alerts', ['Notifications', 'Proxmox alarms']],
-  ['Account and sharing', ['Pro membership', 'Sharing', 'API access']],
+  ['Account and sharing', ['Sign-in security', 'Pro membership', "What's new", 'Sharing', 'API access']],
   ['System', ['Set up', 'Control Panel', 'Connections', 'Storage on your PC']],
 ];
 const SET_LABEL = { 'Credentials': 'Keys and passwords' };  // shown names
 const SET_LOADERS = [];  // a card another file draws adds its loader here (pages-setup.js: Set up)
+// The look (look.js: style, theme, colours and shape): first card under Appearance. Kept per browser, so it's drawn here rather than from the server's settings.
+(function () {
+  const app = SET_SECTIONS.find(([s]) => s === 'Appearance');
+  if (app) app[1].unshift('Look');
+  else SET_SECTIONS.splice(SET_SECTIONS.findIndex(([s]) => s === 'System'), 0, ['Appearance', ['Look']]);
+  SET_INTRO['Look'] = 'Style, theme, colours and shape of this Control Panel, on this browser. Classic is the original '
+    + 'look; Glass is frosted panels over soft colour. Every change shows at once; Reset puts the original back.';
+  SET_LOADERS.push(() => { if (window.Look) Look.renderEditor(document.getElementById('lookEditor')); });
+})();
 // Numbers that fine-tune a choice go under "Advanced", so the choices come first; so do the shops' vault entry names.
 const _vaultName = it => /_name$/.test(it.key || '');
 const SET_ADVANCED = { 'Rules and monitoring': it => it.type === 'int', 'Etsy': _vaultName, 'Printify': _vaultName,
@@ -103,7 +115,8 @@ function paidHelp(it) {
   const m = /^Paid per image \((.*)\)\. Also needs (\S+) under Keys and passwords, and a daily cap above 0\. Off until you switch it on\.$/.exec(it.help || '');
   return m ? { ...it, help: `Paid: ${m[1]}. Key: ${m[2]}.` } : it;
 }
-const SET_RENDER = { 'Image generation': imageProviderRows };
+const SET_RENDER = { 'Image generation': imageProviderRows, 'Look': () => '<div id="lookEditor"></div>',
+  'Sign-in security': () => '<div id="secPanel"></div>' };  // pages-security.js draws it
 const SET_SECTION_OF = Object.fromEntries(SET_SECTIONS.flatMap(([s, gs]) => gs.map(g => [g, s])));
 const sectionOf = g => SET_SECTION_OF[g] || g;
 // Quiet hours are one row, "from 23:00 to 07:00", instead of two separate number boxes.
@@ -142,6 +155,8 @@ async function loadSettings() {
   groups['Capabilities'] = groups['Capabilities'] || [];
   groups['Connections'] = groups['Connections'] || [];
   if (!_viewer) { groups['Credentials'] = []; groups['APIs you can use'] = []; groups['Pro membership'] = []; groups['Set up'] = []; }  // owner only
+  groups['Look'] = [];  // this browser's look (look.js), drawn by SET_RENDER
+  if (!_viewer) groups['Sign-in security'] = [];  // owner only (pages-security.js, second_step.py)
   await _installedReady;  // a group for a part this setup doesn't have (no coding agent, no voice) isn't shown
   Object.keys(groups).forEach(g => { if (_installed[INSTALL_GROUPS[g]] === false) delete groups[g]; });
   if (groups['Voice']) groups['Voice'] = joinQuietHours(groups['Voice']);
@@ -756,7 +771,7 @@ async function deleteCred(name) {
     run: () => apiCall('DELETE', `/api/vault/${encodeURIComponent(name)}`) }) && (UI.toast(`Deleted ${name}`), loadCredentials(),
       loadEtsyConnect(), loadThreadsConnect(), loadInstagramConnect(), loadPinterestConnect());
 }
-// Settings > Pro membership: paste a key made on the Pro website (your account page, Access keys). HomeShed never asks
+// Settings > Pro membership: paste a key made on the Pro website (PRO_CONNECT_HINT, panel.js). HomeShed never asks
 // for the Pro password (R&D's security review: a fork asking for one could be phishing); the box is emptied after
 // every try, and the key itself is never shown again.
 async function loadProKey() {
@@ -779,7 +794,7 @@ function openProKeyForm() {
   const f = document.getElementById('proKeyForm');
   if (!f) return;
   f.innerHTML = `<label class="set-label">Pro key <input type="password" name="key" autocomplete="off" spellcheck="false" placeholder="mav_…" aria-label="Pro key"></label>
-    <p class="hint">Make one on the Pro website: <a href="${PRO_KEYS_URL}" target="_blank" rel="noopener">your account page, Access keys</a>.
+    <p class="hint">Make one at <a href="${PRO_KEYS_URL}" target="_blank" rel="noopener">mavis-ai.co.uk &gt; Control Room &gt; Access keys</a>, then paste it here.
       HomeShed checks it with the Pro website, then keeps it in its vault. Revoking it there ends this install's access.</p>
     <div class="chg-actions"><button onclick="connectProKey(this)">Connect</button>
       <button class="ghost" onclick="document.getElementById('proKeyForm').hidden = true">Cancel</button><span class="set-msg" role="status"></span></div>`;

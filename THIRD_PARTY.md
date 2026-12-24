@@ -19,6 +19,11 @@ adapts from other open-source projects, and the optional services it can connect
 | tzdata | Apache-2.0 | Time-zone data (the `timezones` extra; the Docker image installs it) |
 | asyncssh | EPL-2.0 OR GPL-2.0-or-later | The Control Panel's Terminal tab (SSH to your own machines; the `panel` extra) |
 | websockets | BSD-3-Clause | The Terminal tab's live connection (the `panel` extra) |
+| webauthn | BSD-3-Clause | Passkeys for the Control Panel's optional second sign-in step (the `panel` extra) |
+| segno | BSD-3-Clause | The QR code for an authenticator app in the second sign-in step (the `panel` extra) |
+| certifi | MPL-2.0 | The list of trusted certificate authorities, installed with httpx; used unchanged |
+
+Licences in this table were last read from each package's own metadata and licence file on 24 December 2026.
 
 ## JavaScript in the optional Control Panel
 

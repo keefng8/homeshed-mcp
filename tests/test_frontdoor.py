@@ -41,7 +41,7 @@ def server(monkeypatch):
 
 
 def _ctx(auth):
-    return SimpleNamespace(request=SimpleNamespace(headers={"authorization": auth}, client=None))
+    return SimpleNamespace(protocol_version="2025-06-18", request=SimpleNamespace(headers={"authorization": auth}, client=None))
 
 
 def _app(name="app1", **view):

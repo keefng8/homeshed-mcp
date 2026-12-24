@@ -171,6 +171,13 @@ SETTINGS = {
         "help": "The threads.publish tool: text posts to the Threads account you connect below, at most "
                 "THREADS_DAILY_MAX a day (default 25). Each post is public. Off until you switch it on.",
     },
+    "social_threads_keyword_search": {
+        "type": "bool", "default": False, "group": "Online shops",
+        "label": "Ask Threads for keyword search",
+        "help": "For threads.search (read-only: find public posts by keyword, for you to reply to yourself). Switch on "
+                "only after adding the threads_keyword_search permission to your app on Meta's developer site, then "
+                "press Connect Threads again. Until Meta approves it in App Review, searches find only your own posts.",
+    },
     "social_instagram_enabled": {
         "type": "bool", "default": False, "group": "Online shops",
         "label": "Let apps post to Instagram",

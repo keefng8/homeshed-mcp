@@ -25,6 +25,11 @@ AUTHORIZE_URL = "https://threads.com/oauth/authorize"
 SCOPES = "threads_basic,threads_content_publish,threads_manage_insights,threads_read_replies"  # insights + replies: the Promoter learns from its posts (2026-10-07)
 TOKEN, USER = "THREADS_ACCESS_TOKEN", "THREADS_USER_ID"
 SETTING = "social_threads_enabled"
+SEARCH_SETTING = "social_threads_keyword_search"  # asks for threads_keyword_search on the next Connect (off until added in Meta's app)
+
+
+def scopes() -> str:
+    return SCOPES + (",threads_keyword_search" if h.enabled(SEARCH_SETTING) else "")
 ACTOR = "threads-connect"
 PENDING_S, MAX_PENDING = 600, 5
 REFRESH_AFTER_S = 7 * 86400  # renew well inside the 60 days (Meta allows it once the token is a day old)
@@ -59,7 +64,7 @@ def start(redirect_uri: str) -> dict:
         while len(_pending) >= MAX_PENDING:
             _pending.pop(min(_pending, key=lambda s: _pending[s]["expires"]))
         _pending[state] = {"redirect_uri": redirect_uri, "expires": now + PENDING_S}
-    url = AUTHORIZE_URL + "?" + urlencode({"client_id": app_id, "redirect_uri": redirect_uri, "scope": SCOPES,
+    url = AUTHORIZE_URL + "?" + urlencode({"client_id": app_id, "redirect_uri": redirect_uri, "scope": scopes(),
                                            "response_type": "code", "state": state})
     return {"url": url, "redirect_uri": redirect_uri, "expires_in_s": PENDING_S}
 
@@ -140,4 +145,4 @@ def status() -> dict:
     row = next((c for c in vault.list_credentials() if c.get("name") == TOKEN), {})
     return {"names": names, "have": have, "app_ready": all(have.values()), "connected": bool(h.secret(TOKEN)),
             "account": str(row.get("note") or "").removeprefix("Account: ") or None,
-            "enabled": h.enabled(SETTING), "scopes": SCOPES}
+            "enabled": h.enabled(SETTING), "scopes": scopes()}

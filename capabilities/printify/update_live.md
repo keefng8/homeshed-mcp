@@ -18,6 +18,8 @@ Printify and re-published, with only the changed parts sent to Etsy.
 | `tags` | no | The new full list: up to 13, each up to 20 characters. Omit to keep them. |
 | `variants` | no | `[{"id": variant id, "price_pence": new price, "enabled": true/false}]` for the variants to reprice or put on / take off sale (2026-10-09, without touching SKUs; every variant off is refused); the others keep theirs. A switch made in Printify meanwhile makes the request stale. |
 | `move_print_areas` | no | `[{"position": "back", "x"?, "y"?, "scale"?, "angle"?}]`: move or resize the design already on a print position (2026-11-01: the zip hoodie's back print sat under the hood at y 0.5). `x`, `y` 0-1 are the design's centre (0.5, 0.5 the middle), `scale` 0.05-2.0, `angle` -180 to 180; leave one out to keep it. The same file stays (nothing is uploaded), on every variant that has it, and only on a position with one image. Always the owner's tap: an `owner_approval`, a bot or a sweep grant is refused. A move made in Printify meanwhile makes the request stale. |
+| `replace_print_files` | no | `[{"position": "front", "print_file": PNG name from image.print_file}]` (added 2026-11-10): swap the design on a position that has one image for a new file; its place, size and angle stay. The file is uploaded to Printify's media library when asked (nothing public); the swap and re-publish happen only on the owner's own tap (an `owner_approval` is refused). The re-publish also sends Printify's new mockups as the Etsy photos, since the old ones would show the old design; the approval card says so. Not on a position also being moved in the same request. |
+| `dry_run` | no | `true`: check everything and return `{"dry_run": true, "published", "changed", "would_ask"}` without uploading or queueing. Works on a draft too (no Etsy check then), to try a change before using it on a live product. |
 
 ## Safety
 - **Published products only.** A draft is refused (use `printify.product.update`), and so is one Printify has locked
@@ -38,7 +40,10 @@ Printify and re-published, with only the changed parts sent to Etsy.
   decline it and ask again. The edit is built from the product as it is then, so nothing else is sent back stale.
 - **Selective publish.** Only the changed parts are published (`title`, `description`, `tags`, `variants`); images,
   key features and the delivery template are left as they are on Etsy. A print area move changes what's printed, not
-  the Etsy photos: Printify's own mockups update, the listing's photos stay, so a new hero shot is a separate step.
+  the Etsy photos: Printify's own mockups update, the listing's photos stay, so a new hero shot is a separate step. A
+  print file replacement is the exception: it also publishes `images`.
+- **The owner is told.** Requests waiting for the owner's tap get one phone note per batch (with ids and expiry) and a
+  reminder when under 4 hours are left (`approvals_ping.py`, 2026-11-10).
 - **Capped and audited.** At most `PRINTIFY_LIVE_UPDATE_DAILY_MAX` approved updates in 24 hours (default 10, counted
   apart from publishes). Each step is in the audit log; the old values are kept in `usage/printify_published.json`.
 - **Switches.** The read switch plus "Let apps ask to update live Printify products"

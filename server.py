@@ -290,7 +290,17 @@ def _instructions() -> str:
             + (f" ({', '.join(groups)})" if groups else "") + ". Not sure which tool fits? Call registry.find "
             "with the task in plain words. If a local model is set up, local_ai.* handles drafts and summaries for "
             "free. Use memory.* to recall and save facts across sessions, and bugs.find before debugging. Tools that change something "
-            "real may queue for the owner's approval instead of acting at once; the reply says so.")
+            "real may queue for the owner's approval instead of acting at once; the reply says so."
+            + _whats_new_line())
+
+
+def _whats_new_line() -> str:
+    """One line while this version's what's-new note is unseen (whats_new.py); the CLI or the panel records it seen."""
+    try:
+        import whats_new
+        return whats_new.instruction_line()
+    except Exception:  # noqa: BLE001 - instructions are a hint; the server must start without them
+        return ""
 
 
 mcp = GuardedMCPServer(name="homeshed-mcp", title="HomeShed", version=_version(),
@@ -1512,6 +1522,8 @@ def serve_http(port: int | None = None) -> None:
     stray_watch.start()
     import printify_pending  # approved requests a daily limit held back run once there's room (every 10 minutes)
     printify_pending.start()
+    import approvals_ping  # one phone note per batch of shop requests waiting for the owner's tap, and before they expire
+    approvals_ping.start()
     from tools.schedule import engine as schedules  # schedule.*: the owner's and apps' timetabled read-only tools
     schedules.start()
     from tools.email import send as email_outbox  # approved emails go out within a minute

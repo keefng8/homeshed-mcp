@@ -2,10 +2,10 @@
   "id": "backup.export",
   "name": "Back Up HomeShed",
   "version": "1.0.0",
-  "description": "Save HomeShed's settings and state (schedules, watches, app access, to-do list, approvals, observations) to one zip; vault key values never included, only their names. Owner only.",
+  "description": "HomeShed Pro: save HomeShed's settings and state (schedules, watches, app access, to-do list, approvals, observations) to one zip; vault key values never included, only their names. Owner only.",
   "category": "backup",
   "risk": "write",
-  "requires": [],
+  "requires": ["a Pro key (Settings > Pro membership)"],
   "transport": "mcp",
   "aliases": [
     "back up homeshed",

@@ -71,6 +71,12 @@ SCHEMA = {
                 "Both then hold the same known bugs. Also add the library's key under Credentials as LIBRARY_BUGS_KEY. "
                 "Leave empty if you don't use the library: nothing is sent.",
     },
+    "whats_new_why_pro": {
+        "type": "bool", "default": True, "group": "What's new",
+        "label": "Say what Pro adds in the what's-new note",
+        "help": "After an update, HomeShed shows what changed once. While Pro isn't connected, that note also says what "
+                "Pro adds and how to connect. Switch off to leave that part out. Nothing is sent anywhere.",
+    },
     "claude_compact_window": {
         "type": "select", "default": "default", "group": "Claude Code",
         "options": ["default", "100000", "150000", "200000", "300000", "400000", "500000", "700000", "1000000"],

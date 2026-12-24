@@ -67,7 +67,8 @@ def _print_file_bytes(name: str) -> bytes:
 def check_print_file(name) -> str:
     """A print file name from image.print_file: a bare PNG name (no folders)."""
     if not isinstance(name, str) or not name.endswith(".png") or "/" in name or "\\" in name or ".." in name:
-        raise h.CommerceError("print_file must be a PNG name from image.print_file")
+        raise h.CommerceError(f"print_file must be a PNG name as image.print_file returned it, with .png and no "
+                              f"folders, like 20261106-223610-922300.png (got {str(name)[:40]!r})")
     return name
 
 
@@ -93,7 +94,9 @@ def product_create(title: str, description: str, blueprint_id: int, print_provid
         title: 1-140 characters.
         description: up to 5,000 characters (plain text or simple HTML).
         blueprint_id, print_provider_id: from printify.blueprints.list / printify.print_providers.list.
-        variants: [{"id": variant id, "price_pence": price in the shop's currency's minor unit}], 1-100.
+        variants: [{"id": variant id, "price_pence": price in the shop's currency's minor unit, "sku": optional SKU}],
+            1-100. A sku is 1-32 letters, digits, dots, dashes, slashes or underscores (e.g. SHOP-001-S);
+            without one Printify picks a random one. Each sku must be different.
         print_file: the file name image.print_file returned (light or dark version).
         position: "front" (default) or "back".
         tags: up to 13 tags.
@@ -111,12 +114,21 @@ def product_create(title: str, description: str, blueprint_id: int, print_provid
     tags = [str(t).strip()[:20] for t in (tags or []) if str(t).strip()][:MAX_TAGS]
     if not isinstance(variants, list) or not 1 <= len(variants) <= MAX_VARIANTS:
         raise h.CommerceError(f"variants must be a list of 1-{MAX_VARIANTS} {{id, price_pence}}")
-    vs = []
+    from tools.printify.update import SKU_RE
+    vs, skus = [], {}
     for v in variants:
-        vid, price = (v or {}).get("id"), (v or {}).get("price_pence")
+        vid, price, sku = (v or {}).get("id"), (v or {}).get("price_pence"), (v or {}).get("sku")
         if not isinstance(vid, int) or not isinstance(price, int) or not 100 <= price <= 100_000:
             raise h.CommerceError("each variant needs an integer id and price_pence of 100-100000")
-        vs.append({"id": vid, "price": price, "is_enabled": True})
+        row = {"id": vid, "price": price, "is_enabled": True}
+        if sku is not None:
+            if not isinstance(sku, str) or not SKU_RE.fullmatch(sku.strip()):
+                raise h.CommerceError(f"variant {vid}: a sku is 1-32 letters, digits, dots, dashes, slashes or "
+                                      "underscores")
+            if sku.strip() in skus.values():
+                raise h.CommerceError(f"variant {vid}: sku {sku.strip()!r} is used twice")
+            row["sku"] = skus[vid] = sku.strip()
+        vs.append(row)
     h.check_id(blueprint_id, "blueprint_id")
     h.check_id(print_provider_id, "print_provider_id")
     check_print_file(print_file)
@@ -141,5 +153,12 @@ def product_create(title: str, description: str, blueprint_id: int, print_provid
             raise h.CommerceError("Printify didn't return a product id")
         _record({"at": time.time(), "product_id": str(pid), "by": who})
     clients._audit("printify product created (unpublished)", None if who == "owner" else who, product=str(pid))
-    return {"product_id": str(pid), "image_id": str(image_id), "title": title, "variants": len(vs), "published": False,
-            "created_today": made + 1, "daily_max": _daily_max()}
+    out = {"product_id": str(pid), "image_id": str(image_id), "title": title, "variants": len(vs), "published": False,
+           "created_today": made + 1, "daily_max": _daily_max()}
+    if skus:
+        kept = {v.get("id"): v.get("sku") for v in product.get("variants") or [] if isinstance(v, dict)}
+        missed = sorted(vid for vid, s in skus.items() if kept.get(vid) != s)
+        out["skus_set"] = len(skus) - len(missed)
+        if missed:  # never assume Printify kept them: say which it didn't, so the caller can fix them with product.update
+            out["note"] = f"Printify didn't keep the asked-for SKU for variant(s) {missed}: set them with printify.product.update"
+    return out

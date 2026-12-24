@@ -23,6 +23,15 @@ for _key, _value in TEST_ENV.items():
 # DASHBOARD_PASSWORD deliberately left unset here: tests set or clear it themselves with monkeypatch, since
 # main.DASHBOARD_PASSWORD is read once at import time.
 
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _second_step_file(tmp_path, monkeypatch):
+    """The second sign-in step's state (second_step.py) in a temp folder for every test: never the real /data one."""
+    monkeypatch.setenv("SECOND_STEP_FILE", str(tmp_path / "second-step.json"))
+
+
 # Every file a test writes must be in a temp folder: the run fails, naming it (scripts/test_write_guard.py, #16). The
 # guard lives in the repository's scripts folder; a copy without that folder runs the tests without it.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))

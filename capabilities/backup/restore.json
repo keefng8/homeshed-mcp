@@ -2,10 +2,10 @@
   "id": "backup.restore",
   "name": "Restore a HomeShed Backup",
   "version": "1.0.0",
-  "description": "Put a backup's state back: a dry run lists what changes and gives a confirm code; the restore makes a safety backup first. Owner only.",
+  "description": "HomeShed Pro: put a backup's state back: a dry run lists what changes and gives a confirm code; the restore makes a safety backup first. Owner only.",
   "category": "backup",
   "risk": "write",
-  "requires": [],
+  "requires": ["a Pro key (Settings > Pro membership)"],
   "transport": "mcp",
   "aliases": [
     "restore a backup",

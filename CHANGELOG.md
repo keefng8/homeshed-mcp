@@ -6,6 +6,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.9] - 2026-12-24
+
+### Security
+- Control Panel on Windows: an address with an encoded backslash after `/fonts/`, `/icons/` or `/media/bg/` (for example `/fonts/..%5cindex.html`) served the panel's own page files without signing in. It never reached your data, the panel's API or any file outside its page folder. Backslashes and dot segments are now refused however they're encoded.
+- Control Panel: an optional second sign-in step (Settings > Account and sharing > Sign-in security): a code from an authenticator app, a passkey on your phone or PC, or a recovery code. It's off until you switch it on, it can only be switched on once a method has worked and recovery codes exist. If you're locked out, switch it off where the panel runs: `docker compose exec panel python second_step.py off` with Docker, or `uvx --from "homeshed-mcp[panel]" homeshed-mcp panel --second-step-off` without. While it's on, a script that sends only your password doesn't get in unless you allow that when you switch it on. View-only logins are unchanged. Passkeys need https or localhost.
+
+### Added
+- Control Panel, Settings > Appearance > Look: a Glass style beside the classic one, your own accent and background colours, graph colour sets, and roundness and density. It's kept in your browser, and the original look is one click away.
+- What's new: after each update, HomeShed shows a short note once: on your first command, as a banner in the Control Panel, and once in your AI app. A new install stays quiet. The note comes from this changelog, which now ships in the package. Nothing is sent anywhere to build it.
+- HomeShed Pro onboarding: pasting a Pro key in the terminal shows a dot for each character, then the key's length and last 4 characters. `doctor` shows whether Pro is connected on this machine, and every place that mentions Pro gives the same one way to connect.
+- `threads.search`: read-only keyword or topic-tag search of recent public Threads posts. It needs Meta's keyword-search permission, which Meta grants through its App Review.
+- `threads.web_find`: finds public Threads posts through your web search engine (`web.search`), with no Meta permission. Read-only.
+- `printify.product.create` takes your own SKU for each variant.
+- `printify.product.update_live` can swap the design on a print position for a new file (`replace_print_files`), keeping its place, size and angle, and takes `dry_run` to check a change without uploading or queueing it. A swap waits for your own tap, and re-publishing sends Printify's new mockups as the Etsy photos.
+- Shop requests waiting for your tap get one phone note per batch, and a reminder when less than 4 hours are left, if notifications are set up.
+
+### Changed
+- The tool list now shows that `backup.export` and `backup.restore` need HomeShed Pro, as they already did.
+- The plugin runs 0.7.9.
+
+### Fixed
+- `etsy.listing.get` reads inactive, draft and expired listings of your own shop instead of reporting them as not found.
+- `printify.product.create`: a print file that isn't a PNG name now gets an error showing the expected form and what was given.
+
+Existing installs: update HomeShed as usual. The Control Panel needs two new packages for the second sign-in step (`webauthn` and `segno`); restarting the panel with `uvx --refresh --from "homeshed-mcp[panel]" homeshed-mcp panel --stop`, then `uvx --from "homeshed-mcp[panel]" homeshed-mcp panel --start`, installs them. No new settings are needed.
+
 ## [0.7.8] - 2026-11-07
 
 ### Security

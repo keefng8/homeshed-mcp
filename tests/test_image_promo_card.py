@@ -16,7 +16,7 @@ def test_promo_card_sends_the_card_and_mockup_bytes(monkeypatch, tmp_path):
         return httpx.Response(200, json={"name": "20261007-010101-123450.png", "folder": "promo"})
     monkeypatch.setattr(ipc.httpx, "post", fake)
     out = ipc.promo_card("printify-abc-1234abcd.jpg", "Retro Sunset Tee", 24.99, template="editorial", shape="4:5",
-                         watermark="KindRetroCo")
+                         watermark="ExampleShop")
     body = seen["body"]
     assert seen["url"].endswith("/image/promo-card") and out["folder"] == "promo"
     assert "image_b64" in body["product"] and body["size"] == "1080x1350" and body["template"] == "editorial"

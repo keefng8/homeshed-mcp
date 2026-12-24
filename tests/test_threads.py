@@ -293,7 +293,7 @@ def test_bad_topic_tag_posts_nothing(meta):
     staged = []
     pub, calls = _ready(meta, staged)
     before = len(calls)
-    for bad in ("Kind Retro Co.", "Rock & Roll", "x" * 51):
+    for bad in ("Example Shop Co.", "Rock & Roll", "x" * 51):
         with pytest.raises(Exception, match="topic_tag"):
             pub.publish("hi", ai_generated=False, topic_tag=bad)
     assert len(calls) == before and not staged

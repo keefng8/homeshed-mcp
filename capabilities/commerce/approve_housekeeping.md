@@ -4,7 +4,7 @@
 `commerce.requests.approve_housekeeping`
 
 ## Purpose
-The owner, 2026-10-31, said "Yes" to the Director approving Etsy cards that only tidy a listing, so the owner stops
+Since 2026-10-31 a bot the owner names may approve Etsy cards that only tidy a listing, so the owner stops
 getting those taps. A bot the owner names approves one waiting `etsy.listing.update` card when it changes only
 housekeeping: delivery profile (`shipping_profile_id`), shop section (`shop_section_id`), production partners
 (`production_partner_ids`), `materials`, category (`taxonomy_id`), attributes (`properties`) and photo alt text

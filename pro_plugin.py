@@ -163,7 +163,7 @@ def update(have: str | None = None) -> dict:
     have = have or app_version()
     token = vault.secret(mavis_pro.TOKEN)
     if not token:
-        raise ProPluginError("HomeShed Pro isn't connected here yet: run  homeshed-mcp pro connect  first.")
+        raise ProPluginError("HomeShed Pro isn't connected here yet. " + mavis_pro.CONNECT_HINT)
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
     try:
         r = httpx.get(mavis_pro.api_url() + LATEST_PATH, headers=headers, timeout=20, follow_redirects=False)

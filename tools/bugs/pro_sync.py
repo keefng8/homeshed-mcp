@@ -10,7 +10,7 @@ from tools.bugs.known import FEED_SLUG, BugsError, import_feed
 @tool(name="sync", category="bugs", doc="bugs/known.md")
 def sync() -> dict:
     """Fetch the known-bugs feed from Mavis Pro with this install's Pro token and merge it in, so bugs.find knows every
-    fix Pro members get. Needs a Pro key (the Pro page, or `homeshed-mcp packs`).
+    fix Pro members get. Needs a Pro key (mavis_pro.CONNECT_HINT says how to connect).
 
     Returns:
         {"added", "updated", "total"}.
@@ -22,7 +22,7 @@ def sync() -> dict:
     url = mavis_pro.api_url()  # the Settings address, else the Pro website's backend; the Pro API is under /api
     token = vault.secret("MAVIS_PRO_TOKEN") or ""
     if not (url and token):
-        raise BugsError("HomeShed Pro isn't connected here: paste your Pro key on the Pro page.")
+        raise BugsError("HomeShed Pro isn't connected here. " + mavis_pro.CONNECT_HINT)
     try:
         r = httpx.get(f"{url}/pro-api/packs/{FEED_SLUG}", headers={"Authorization": f"Bearer {token}"}, timeout=15)
     except httpx.RequestError:
