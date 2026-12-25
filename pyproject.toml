@@ -35,7 +35,7 @@ timezones = ["tzdata>=2024.1"]
 # The optional web panel (panel/ in the public repo): uvx --from "homeshed-mcp[panel]" homeshed-mcp panel
 # asyncssh and websockets: the Terminal tab (SSH, and uvicorn's WebSocket); webauthn and segno: the optional second
 # sign-in step (passkeys, and the QR code for an auth app)
-panel = ["fastapi>=0.115", "asyncssh>=2.24,<3", "websockets>=13", "webauthn>=2.2,<3", "segno>=1.6,<2"]
+panel = ["fastapi>=0.115", "asyncssh>=2.24,<3", "websockets>=13", "webauthn>=2.2,<4", "segno>=1.6,<2"]
 
 [project.scripts]
 homeshed-mcp = "homeshed_mcp._app.cli:main"
